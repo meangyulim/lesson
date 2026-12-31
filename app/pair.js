@@ -10,16 +10,17 @@ export function board(code, practice) {
 }
 
 // 자판 대신 화면 단추로 받는다. 아이패드의 「손글씨 입력」이 끼어들지 않는다.
-export function keypad({ practice, name, onCode, onSkip }) {
+export function keypad({ practice, name, onCode, onSkip, onHome }) {
   let v = '', wait = false;
-  show(`${practice ? '<span class="tag">연습 모드 · 이 컴퓨터의 창끼리만 연결됩니다</span>' : ''}<p id="msg">${esc(name ? name + ' 선생님, ' : '')}칠판에 뜬 숫자 6자리를 넣어 주세요.</p>
+  show(`${practice ? '<span class="tag">연습 모드 · 이 컴퓨터의 창끼리만 연결됩니다</span>' : ''}${name ? `<span class="tag plain">${esc(name)}</span>` : ''}<p id="msg">칠판에 뜬 숫자 6자리를 넣어 주세요.</p>
     <div class="slots">${'<i></i>'.repeat(6)}</div>
-    <div class="keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button data-k="x">닫기</button><button data-k="0">0</button><button data-k="b" aria-label="한 자리 지우기">←</button></div>`);
+    <div class="keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button data-k="x">닫기</button><button data-k="0">0</button><button data-k="b" aria-label="한 자리 지우기">←</button></div>${onHome ? '<button class="soft" data-k="home">다른 수업 고르기</button>' : ''}`);
   const slots = [...card.querySelectorAll('.slots i')], msg = card.querySelector('#msg');
   const paint = () => slots.forEach((s, i) => { s.textContent = v[i] || ''; s.classList.toggle('f', i < v.length); });
   const press = async k => {
     if (wait) return;
     if (k === 'x') return onSkip();
+    if (k === 'home') return onHome();
     v = k === 'b' ? v.slice(0, -1) : (v + k).slice(0, 6); paint();
     if (v.length < 6) return;
     wait = true; msg.className = ''; msg.textContent = '칠판을 부르는 중입니다.';

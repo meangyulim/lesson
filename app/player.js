@@ -9,6 +9,7 @@ export class Player {
     this.stage = stage; this.cv = document.createElement('canvas'); this.g = this.cv.getContext('2d'); stage.append(this.cv);
     this.words = document.createElement('div'); stage.append(this.words);
     this.u = this.go = 0; this.lesson = null; this.fps = null; this.pad = { top: 0, bottom: 0 }; this.after = () => {}; this.size = () => {};
+    this.zoom = { k: 1, x: 0, y: 0 }; this.still = () => false; this.stale = true;      // still: 쓰는 동안에는 멈춘 배경을 다시 그리지 않아 펜이 빨라진다
     let prev = 0, clock = 0, frames = 0, spent = 0;
     const tick = t => {
       const real = (t - prev) / 1000 || 0, dt = Math.min(.3, real); prev = t; clock += dt;
@@ -21,7 +22,7 @@ export class Player {
           this.u = f ? Math.min(go, this.u + sp) : Math.max(go, this.u - sp); if (Math.abs(this.u - go) < 1e-6) this.u = go;
           if (this.u === go && spent > 1) { this.fps = Math.round(frames / spent); }
         } else frames = spent = 0;
-        this.view.draw(this.u, clock);
+        if (this.u !== go || this.stale || !this.still()) { this.view.draw(this.u, clock); this.stale = false; }
         this.els.forEach((d, k) => { d.style.opacity = this.lesson.show(k, this.u); });
         const near = Math.round(this.u); this.after(near, 1 - clamp((Math.abs(this.u - near) - .01) / .11, 0, 1));
       }
@@ -37,14 +38,20 @@ export class Player {
     const l = (await import(`../lessons/${id}/scenes.js`)).default;
     this.view = await l.create(this.g);
     this.words.innerHTML = l.text.map(([c, h]) => `<div class="x ${c}">${h}</div>`).join('') + `<div class="cr">${l.credit}</div>`;
-    this.els = [...this.words.querySelectorAll('.x')]; this.u = this.go = 0; this.lesson = l;
+    this.els = [...this.words.querySelectorAll('.x')]; this.u = this.go = 0; this.lesson = l; this.stale = true;
     return l;
   }
-  jump(n) { this.u = this.go = n; }                          // 움직임 없이 바로
+  jump(n) { this.u = this.go = n; this.stale = true; }                          // 움직임 없이 바로
   fit() {
     const { top, bottom } = this.pad, h = innerHeight - top - bottom, s = Math.min(innerWidth / W, h / H), D = devicePixelRatio || 1;
-    this.stage.style.transform = `translate(${(innerWidth - W * s) / 2}px,${top + (h - H * s) / 2}px) scale(${s})`;
-    const k = clamp(s * D, .5, 1.5); this.cv.width = W * k; this.cv.height = H * k; this.g.setTransform(k, 0, 0, k, 0, 0);
-    this.size(clamp(s * D, .6, 2));
+    this.base = { s, x: (innerWidth - W * s) / 2, y: top + (h - H * s) / 2 }; if (this.zoom.k === 1) this.zoom = { k: 1, x: this.base.x, y: this.base.y }; this.place();
+    const k = clamp(s * D, .5, 1.5); this.cv.width = W * k; this.cv.height = H * k; this.g.setTransform(k, 0, 0, k, 0, 0); this.stale = true;
+    this.size(clamp(s * D * this.zoom.k, .6, 2.4), this.zoom.k);
   }
+  place() { const { s, x, y } = this.base, z = this.zoom, k = z.k; z.x = clamp(z.x, x + W * s * (1 - k), x); z.y = clamp(z.y, y + H * s * (1 - k), y); this.stage.style.transform = `translate(${z.x}px,${z.y}px) scale(${s * k})`; }
+  look(v, done) {                                            // 아이패드에서만 확대한다. x, y는 화면에서 장면 왼쪽 위 자리
+    if (!v) return { ...this.zoom };
+    this.zoom = done && v.k < 1.04 ? { k: 1, x: 0, y: 0 } : { ...v }; this.place(); if (done) this.fit();
+  }
+  spot(x, y) { const k = this.base.s * this.zoom.k; return [this.zoom.x + x * k, this.zoom.y + y * k]; }
 }

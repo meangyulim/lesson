@@ -16,27 +16,35 @@
 <body>
 <div id="stage"></div>
 
-<!-- 아이패드에만 보이는 것 -->
+<!-- 아이패드(발표자 화면)에만 보이는 것 -->
 <header id="top">
-  <span id="st"><i></i><b>연결하는 중</b></span>
+  <button id="st" aria-label="칠판 연결"><i></i><b>연결하는 중</b></button><span id="who"></span>
   <span class="gap"></span>
-  <button id="bLink">칠판 연결</button><button id="bCheck">점검표</button><button id="bEnd">시험 끝내기</button>
+  <button id="bZoom" hidden></button>
+  <button id="bSend" class="blue" hidden>칠판에 보내기</button><button id="bPeek">먼저 보기</button><button id="bOff">칠판 가리기</button>
+  <button id="bPages">전체 쪽</button><button id="bNote">대본</button><button id="bMore" aria-label="더 보기">⋯</button>
 </header>
-<nav id="bar">
-  <button id="pv" aria-label="이전 장면">←</button><span id="no">1 / 1</span><button id="nx">다음 →</button>
-  <span class="gap"></span>
-  <button class="pen on" data-c="0" aria-label="흰 펜"><i style="background:#fff"></i></button><button class="pen" data-c="1" aria-label="노란 펜"><i style="background:#FFE066"></i></button><button class="pen" data-c="2" aria-label="하늘 펜"><i style="background:#74D3FF"></i></button><button class="pen" data-c="3" aria-label="분홍 펜"><i style="background:#FF86B0"></i></button>
-  <button id="er">지우개</button>
-  <span class="gap"></span>
-  <button id="un">되돌리기</button><button id="al">이 장면 지우기</button><button id="fi">손가락 필기</button>
-</nav>
+<div id="more" hidden><button id="bLink">칠판 연결</button><button id="bWall">칠판 필기</button><button id="fi">손가락 필기</button><button id="bCheck">점검표</button><button id="bEnd">수업 끝</button></div>
+<aside id="strip"><button id="next"><span class="hole"></span><b></b></button><div id="note" role="button" tabindex="0" aria-label="대본 고치기"></div></aside>
+<nav id="bar"><button id="pv" aria-label="이전 장면">←</button><span id="no">1 / 1</span><button id="nx">다음 →</button><span class="gap"></span><span id="kit"></span></nav>
+<div id="pop" hidden></div>
+<div id="pick" hidden><button data-a="copy">복사</button><button data-a="drop">지우기</button></div>
 <section id="check" hidden></section>
+<section id="pages" class="sheet" hidden></section>
+<section id="script" class="sheet" hidden></section>
 
 <!-- 칠판에만 보이는 것 -->
+<div id="pal" hidden></div>
+<div id="cover"></div>
 <div id="lost" hidden><i></i>연결이 끊겼습니다. 다시 붙는 중입니다.</div>
 
 <!-- 처음 화면, 번호, 로그인 -->
-<main id="card"></main>
-<script type="module" src="app/main.js"></script>
+<main id="card"><p id="boot">여는 중입니다.</p></main>
+<script>
+  // 프로그램을 다 받지 못하면 빈 화면으로 두지 않는다
+  function stuck() { var c = document.getElementById('card'); if (!document.getElementById('boot')) return; c.innerHTML = '<h1>다 받지 못했습니다</h1><p>인터넷이 잠깐 끊겼을 수 있습니다.</p><button class="soft">다시 시도</button>'; c.querySelector('button').onclick = function () { location.reload(); }; }
+  addEventListener('unhandledrejection', stuck); addEventListener('error', stuck); setTimeout(stuck, 20000);
+</script>
+<script type="module" src="app/main.js" onerror="stuck()"></script>
 </body>
 </html>

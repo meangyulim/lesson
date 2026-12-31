@@ -1,4 +1,4 @@
-// 06 성단과 C-M도. 0단계에서는 시안의 세 장면만 쓴다.
+// 06 성단과 C-M도. 지금은 시안의 세 장면만 있다. 나머지는 2단계에서.
 // 별 자료: Stauffer et al. 2007 (VizieR J/ApJS/172/663) · 사진: NASA, ESA, AURA/Caltech, Palomar Observatory (퍼블릭 도메인)
 // 별 406개 가운데 이름 있는 9개만 실제 위치다. 나머지는 B, V 값만 실제이고 자리는 임의다.
 export default {
@@ -14,9 +14,9 @@ export default {
   show(k, u) { const c = (x, a, b) => Math.min(1, Math.max(0, (x - a) / (b - a))), s = n => Math.min(1, Math.max(0, u - n + 1)); return (k ? c(s(k), k === 2 ? .5 : .62, .8) : 1) * (1 - c(s(k + 1), 0, .1)); },
   async create(g) {
     const S = await (await fetch(new URL('stars.json', import.meta.url))).json();
-    const img = new Image(); let ready = false; img.onload = () => { ready = true; }; img.src = new URL('photo.jpg', import.meta.url);
+    const img = new Image(); let ready = false; const seen = new Promise(ok => { img.onload = () => { ready = true; ok(); }; img.onerror = ok; }); img.src = new URL('photo.jpg', import.meta.url);
     const draw = paint(g, S, img, () => ready);
-    return { draw };
+    return { draw, ready: seen };                            // ready: 사진까지 다 받은 때(작은 그림은 이때 그린다)
   }
 };
 
