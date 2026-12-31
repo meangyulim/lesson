@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>수업</title>
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="수업">
+<link rel="apple-touch-icon" href="app/icon.png">
+<link rel="icon" href="app/icon.png">
+<link rel="stylesheet" href="app/look.css">
+</head>
+<body>
+<div id="stage"></div>
+
+<!-- 아이패드에만 보이는 것 -->
+<header id="top">
+  <span id="st"><i></i><b>연결하는 중</b></span>
+  <span class="gap"></span>
+  <button id="bLink">칠판 연결</button><button id="bCheck">점검표</button><button id="bEnd">시험 끝내기</button>
+</header>
+<nav id="bar">
+  <button id="pv" aria-label="이전 장면">←</button><span id="no">1 / 1</span><button id="nx">다음 →</button>
+  <span class="gap"></span>
+  <button class="pen on" data-c="0" aria-label="흰 펜"><i style="background:#fff"></i></button><button class="pen" data-c="1" aria-label="노란 펜"><i style="background:#FFE066"></i></button><button class="pen" data-c="2" aria-label="하늘 펜"><i style="background:#74D3FF"></i></button><button class="pen" data-c="3" aria-label="분홍 펜"><i style="background:#FF86B0"></i></button>
+  <button id="er">지우개</button>
+  <span class="gap"></span>
+  <button id="un">되돌리기</button><button id="al">이 장면 지우기</button><button id="fi">손가락 필기</button>
+</nav>
+<section id="check" hidden></section>
+
+<!-- 칠판에만 보이는 것 -->
+<div id="lost" hidden><i></i>연결이 끊겼습니다. 다시 붙는 중입니다.</div>
+
+<!-- 처음 화면, 번호, 로그인 -->
+<main id="card"></main>
+<script type="module" src="app/main.js"></script>
+</body>
+</html>

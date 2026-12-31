@@ -1,0 +1,70 @@
+/* 우주 몰입: Pretendard 가는 굵기, 거의 검은 하늘, 별빛 색 */
+@font-face{font-family:Pret;font-weight:45 920;font-display:swap;src:url(PretendardVariable.woff2) format('woff2')}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;background:#02040C;color:#fff;color-scheme:dark;overscroll-behavior:none;position:fixed;inset:0;width:100%}
+body{font-family:Pret,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid #8FB0FF;outline-offset:2px}
+
+/* 장면 (언제나 1920×1080으로 그리고 화면에 맞게 줄인다) */
+#stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden}
+#stage canvas{position:absolute;left:0;top:0;width:1920px;height:1080px}
+.inkc{pointer-events:none}.pad .inkc:last-of-type{pointer-events:auto;touch-action:none}
+.x{position:absolute;opacity:0;pointer-events:none}
+.x h1{font-weight:200;letter-spacing:-.045em;line-height:1.15;font-size:104px}
+.x p{font-weight:300;font-size:44px;line-height:1.45;letter-spacing:-.02em;margin-top:18px;color:#D5DCEE}
+.c0{left:0;width:1920px;top:806px;text-align:center}.c0 h1{font-size:158px;font-weight:300}
+.c1{left:96px;top:78px}
+.cr{position:absolute;right:60px;top:36px;font-size:24px;color:#9FB0D8;pointer-events:none}
+
+/* 처음 화면, 번호, 로그인 */
+#card{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(16px,3.6vh,40px);padding:24px;text-align:center;background:rgba(2,4,12,.72);z-index:9}
+#card h1{font-weight:200;font-size:clamp(38px,7vw,96px);letter-spacing:-.045em;line-height:1.1}
+#card p{font-weight:300;font-size:clamp(17px,2vw,27px);color:#C9D3EC;line-height:1.5;max-width:34em}
+#card p.bad{color:#FFB3A0;font-weight:400}
+#card .row{display:flex;flex-wrap:wrap;justify-content:center;gap:16px}
+#card .big{min-width:270px;padding:22px 30px;border-radius:18px;background:#fff;color:#070B1C;font-size:24px;font-weight:600;text-align:left}
+#card .big small{display:block;font-size:17px;font-weight:500;color:#5A6480;margin-top:5px}
+#card .big.blue{background:#3E6BFF;color:#fff}#card .big.blue small{color:#D5E0FF}
+#card .soft{padding:13px 22px;border-radius:13px;background:rgba(255,255,255,.1);font-size:18px;font-weight:500}
+#card .tag{font-size:17px;font-weight:500;color:#FFE066}
+#card code{font:500 clamp(16px,2vw,24px)/1.4 ui-monospace,Consolas,monospace;padding:12px 18px;border-radius:12px;background:rgba(255,255,255,.09);user-select:text;-webkit-user-select:text;word-break:break-all}
+.num{font-weight:200;font-size:min(25vw,42vh);line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums;display:flex;gap:.28em}
+.slots{display:flex;gap:10px;font-size:44px;font-weight:300;font-variant-numeric:tabular-nums}
+.slots i{font-style:normal;width:52px;height:68px;display:grid;place-items:center;border-bottom:3px solid rgba(255,255,255,.28)}.slots i:nth-child(3){margin-right:18px}.slots i.f{border-color:#fff}
+.keys{display:grid;grid-template-columns:repeat(3,92px);gap:10px}
+.keys button{height:66px;border-radius:15px;background:rgba(255,255,255,.1);font-size:28px;font-weight:500}.keys button:active{background:rgba(255,255,255,.28)}
+
+/* 아이패드의 도구 */
+#top,#bar{position:fixed;left:0;right:0;display:none;align-items:center;gap:8px;background:#0B1022;white-space:nowrap;font-size:18px;font-weight:600;z-index:5}
+.pad #top,.pad #bar{display:flex}
+#top{top:0;height:calc(56px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 14px 0;font-size:16px}
+#bar{bottom:0;height:calc(78px + env(safe-area-inset-bottom));padding:0 14px env(safe-area-inset-bottom)}
+#top button,#bar button{height:54px;min-width:54px;padding:0 16px;border-radius:13px;background:rgba(255,255,255,.09)}
+#top button{height:42px}
+#top button:active,#bar button:active{transform:scale(.95)}
+#bar button.on{background:#fff;color:#070B1C}
+#bar .pen{padding:0;display:grid;place-items:center}#bar .pen i{width:26px;height:26px;border-radius:50%}
+#bar .pen.on{background:rgba(255,255,255,.22);box-shadow:inset 0 0 0 3px #fff}
+#bar #nx{background:#3E6BFF;padding:0 26px}
+#no{min-width:64px;text-align:center;font-weight:500;color:#C9D3EC;font-variant-numeric:tabular-nums}
+.gap{flex:1}
+#st{display:flex;align-items:center;gap:9px;padding:0 12px;height:38px;border-radius:11px;background:rgba(255,120,90,.2);color:#FFC5B5}
+#st b{font-weight:600}#st i{width:11px;height:11px;border-radius:50%;background:#FF7A5C}
+#st.wait{background:rgba(255,224,102,.14);color:#FFE9A0}#st.wait i{background:#FFE066}
+#st.ok{background:rgba(67,224,138,.15);color:#C9F7DE}#st.ok i{background:#43E08A}
+@media(max-width:1000px){#bar{gap:5px;font-size:15px;padding-left:6px;padding-right:6px}#bar button{height:46px;min-width:44px;padding:0 9px}#bar #nx{padding:0 13px}#no{min-width:44px}.gap{flex:0 0 2px}#bar{overflow-x:auto}}
+
+#check{position:fixed;right:14px;top:calc(66px + env(safe-area-inset-top));width:min(560px,calc(100vw - 28px));max-height:calc(100vh - 170px);overflow:auto;padding:20px 22px;border-radius:18px;background:#121935;box-shadow:0 12px 50px rgba(0,0,0,.6);z-index:7;font-size:17px;font-weight:400}
+#check h2{font-size:21px;font-weight:600;margin-bottom:10px}
+#check dl{display:grid;grid-template-columns:22px 1fr auto;gap:9px 10px;align-items:baseline}
+#check dt{color:#C9D3EC}#check dd{text-align:right;font-weight:500;font-variant-numeric:tabular-nums}
+#check i{font-style:normal;font-weight:700}#check .g{color:#43E08A}#check .r{color:#FF8D73}#check .n{color:#7F8BB0}
+#check .row{display:flex;gap:8px;margin-top:16px}#check .row button{height:44px;padding:0 16px;border-radius:12px;background:rgba(255,255,255,.12);font-weight:600}
+
+/* 칠판에서 끊겼을 때만 */
+#lost{position:fixed;right:22px;bottom:20px;padding:11px 18px;border-radius:14px;background:rgba(10,15,34,.88);font-size:20px;font-weight:500;color:#FFC5B5;z-index:5}
+#lost i{display:inline-block;width:12px;height:12px;border-radius:50%;background:#FF7A5C;margin-right:10px}
+/* 번호나 안내가 떠 있는 동안에는 장면 글자를 감춘다 */
+body:has(#card:not([hidden])) .x,body:has(#card:not([hidden])) .cr{visibility:hidden}

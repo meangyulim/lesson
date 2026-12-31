@@ -1,0 +1,50 @@
+// 장면 넘기기와 움직임. 숫자 u 하나로 화면이 정해진다. 정수는 멈춘 장면, 소수는 움직이는 중.
+// 수업 하나는 { count, dur, text, credit, show(k,u), create(g)→{draw(u,시간)} } 모양이면 된다.
+// (나중에 PDF·PPT 쪽 그림도 이 모양으로 끼운다)
+export const W = 1920, H = 1080;
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+
+export class Player {
+  constructor(stage) {
+    this.stage = stage; this.cv = document.createElement('canvas'); this.g = this.cv.getContext('2d'); stage.append(this.cv);
+    this.words = document.createElement('div'); stage.append(this.words);
+    this.u = this.go = 0; this.lesson = null; this.fps = null; this.pad = { top: 0, bottom: 0 }; this.after = () => {}; this.size = () => {};
+    let prev = 0, clock = 0, frames = 0, spent = 0;
+    const tick = t => {
+      const real = (t - prev) / 1000 || 0, dt = Math.min(.3, real); prev = t; clock += dt;
+      if (this.lesson) {
+        const go = this.go;
+        if (this.u !== go) {
+          frames++; spent += real;
+          const f = go > this.u, k = f ? Math.floor(this.u + 1e-9) + 1 : Math.ceil(this.u - 1e-9);
+          const sp = dt / (this.lesson.dur[clamp(k, 1, this.lesson.count - 1)] || 1) * (f ? 1 : 2.2) * Math.max(1, Math.abs(go - this.u));
+          this.u = f ? Math.min(go, this.u + sp) : Math.max(go, this.u - sp); if (Math.abs(this.u - go) < 1e-6) this.u = go;
+          if (this.u === go && spent > 1) { this.fps = Math.round(frames / spent); }
+        } else frames = spent = 0;
+        this.view.draw(this.u, clock);
+        this.els.forEach((d, k) => { d.style.opacity = this.lesson.show(k, this.u); });
+        const near = Math.round(this.u); this.after(near, 1 - clamp((Math.abs(this.u - near) - .01) / .11, 0, 1));
+      }
+      requestAnimationFrame(tick);
+    };
+    addEventListener('resize', () => this.fit()); this.fit(); requestAnimationFrame(tick);
+  }
+  load(id) {                                                 // 같은 차시를 동시에 두 번 불러도 한 번만 읽는다
+    if (this.asked !== id) { this.asked = id; this.wait = this.read(id).catch(e => { this.asked = null; throw e; }); }
+    return this.wait;
+  }
+  async read(id) {
+    const l = (await import(`../lessons/${id}/scenes.js`)).default;
+    this.view = await l.create(this.g);
+    this.words.innerHTML = l.text.map(([c, h]) => `<div class="x ${c}">${h}</div>`).join('') + `<div class="cr">${l.credit}</div>`;
+    this.els = [...this.words.querySelectorAll('.x')]; this.u = this.go = 0; this.lesson = l;
+    return l;
+  }
+  jump(n) { this.u = this.go = n; }                          // 움직임 없이 바로
+  fit() {
+    const { top, bottom } = this.pad, h = innerHeight - top - bottom, s = Math.min(innerWidth / W, h / H), D = devicePixelRatio || 1;
+    this.stage.style.transform = `translate(${(innerWidth - W * s) / 2}px,${top + (h - H * s) / 2}px) scale(${s})`;
+    const k = clamp(s * D, .5, 1.5); this.cv.width = W * k; this.cv.height = H * k; this.g.setTransform(k, 0, 0, k, 0, 0);
+    this.size(clamp(s * D, .6, 2));
+  }
+}
