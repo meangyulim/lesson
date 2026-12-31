@@ -1,20 +1,21 @@
-// 발표자 화면에만 있는 것: 아래 칸(다음 장면·대본), 전체 쪽 목록, 대본 쓰기. 칠판에는 하나도 나오지 않는다.
+// 발표자 화면에만 있는 것: 아래 칸(다음 장면·대본), 옆에 붙는 전체 쪽 목록, 대본 쓰기. 칠판에는 하나도 나오지 않는다.
 import { Thumbs, titles } from './thumb.js';
 import { esc } from './pair.js';
 const $ = q => document.querySelector(q);
 
 export class Desk {
   constructor({ book, go, sh }) {
-    this.book = book; this.go = go; this.sh = sh; this.notes = {}; this.lesson = null; this.n = 0; this.shown = 0;
+    this.book = book; this.go = go; this.sh = sh; this.notes = {}; this.lesson = null; this.n = 0; this.shown = 0; this.items = []; this.late = 0;
     $('#next').onclick = () => go(this.n + 1); $('#note').onclick = () => this.script(this.n);
-    $('#pages').onclick = e => { const b = e.target.closest('[data-n]'); if (b) go(+b.dataset.n); if (b || e.target.closest('[data-a]') || e.target.id === 'pages') $('#pages').hidden = true; };
+    $('#pages ol').onclick = e => { const b = e.target.closest('[data-n]'); if (b) go(+b.dataset.n); };
+    book.heard = n => { this.items.forEach((x, i) => { if (n == null || n === i) x.old = true; }); this.soon(); };
   }
   async open(lesson) {                                       // 차시가 바뀔 때마다
     if (this.lesson === lesson) return; this.lesson = lesson; this.th = new Thumbs(lesson); this.names = titles(lesson); this.notes = {};
     this.off && this.off(); this.off = this.sh.notes(lesson.id, v => { this.notes = v; this.draw(); });
-    const box = $('#next .hole'); box.innerHTML = ''; this.small = this.th.make(); box.append(this.small);
+    const box = $('#next .hole'); box.innerHTML = ''; this.small = this.th.make(); box.append(this.small); this.list();
   }
-  at(n, shown) { this.n = n; this.shown = shown; this.draw(); }
+  at(n, shown) { const moved = n !== this.n; this.n = n; this.shown = shown; this.draw(); this.mark(moved); }
   draw() {
     if (!this.lesson) return; const n = this.n + 1, end = n >= this.lesson.count, t = this.notes[this.n];
     $('#next').disabled = end; $('#next b').textContent = end ? '마지막 쪽' : `다음: ${this.names[n]}`; this.small.style.visibility = end ? 'hidden' : '';
@@ -22,11 +23,24 @@ export class Desk {
     $('#note').innerHTML = t ? `<span>${esc(t)}</span>` : '<em>이 쪽의 대본을 쓰려면 누르세요. 칠판에는 나오지 않습니다.</em>'; $('#note').scrollTop = 0;
   }
   shots(box) { box.innerHTML = ''; for (let i = 0; i < Math.min(3, this.lesson.count); i++) { const h = document.createElement('span'); h.className = 'hole'; const e = this.th.make(); h.append(e); box.append(h); this.th.paint(e, i, []); } }
-  pages() {
-    const box = $('#pages'), l = this.lesson; box.hidden = false;
-    box.innerHTML = `<header><h2>전체 쪽</h2><button data-a="x">닫기</button></header><div class="grid">${this.names.map((t, i) => `<button data-n="${i}" class="${i === this.n ? 'on' : ''}"><span class="hole"></span><b>${i + 1}. ${esc(t)}</b>${i === this.shown ? '<small>칠판</small>' : ''}</button>`).join('')}</div>`;
-    box.querySelectorAll('.hole').forEach((h, i) => { const e = this.th.make(); h.append(e); this.th.paint(e, i, this.book.at(i)); });
+  /* 전체 쪽 목록. 눈에 보이는 쪽만 그려서 쪽이 많아도 가볍다 */
+  list() {
+    const box = $('#pages ol'); if (this.eye) this.eye.disconnect(); box.innerHTML = '';
+    this.items = this.names.map((t, i) => {
+      const li = document.createElement('li'), e = this.th.make(); li.innerHTML = `<button data-n="${i}" aria-label="${i + 1}쪽 ${esc(t)}"><b>${i + 1}</b><span class="hole"></span></button>`;
+      li.querySelector('.hole').append(e); box.append(li); return { li, e, old: true, seen: false };
+    });
+    this.eye = new IntersectionObserver(l => { for (const x of l) this.items.find(i => i.li === x.target).seen = x.isIntersecting; this.fill(); }, { root: box, rootMargin: '240px 0px' });
+    this.items.forEach(x => this.eye.observe(x.li)); this.mark(true);
   }
+  fill() { this.items.forEach((x, i) => { if (x.seen && x.old) { x.old = false; this.th.paint(x.e, i, this.book.at(i)); } }); }
+  soon() { clearTimeout(this.late); this.late = setTimeout(() => this.book.busy() ? this.soon() : this.fill(), 700); }      // 쓰는 동안에는 미뤄서 펜이 느려지지 않게 한다
+  mark(go) {                                                 // 지금 쪽과 칠판 쪽을 표시하고, 다음 쪽까지 보이게 올린다
+    this.items.forEach((x, i) => { x.li.classList.toggle('on', i === this.n); x.li.classList.toggle('wall', i === this.shown && this.shown !== this.n); });
+    const x = this.items[this.n], box = $('#pages ol'); if (!go || !x || !box.clientHeight) return;
+    const a = x.li.offsetTop, h = x.li.offsetHeight; if (a < box.scrollTop + 4 || a + h * 2 > box.scrollTop + box.clientHeight) box.scrollTo({ top: a - h * .6, behavior: 'smooth' });
+  }
+  sized() { if (!this.lesson) return; this.th.fit(this.small); this.items.forEach(x => this.th.fit(x.e)); }
   script(focus = 0) {
     const box = $('#script'), id = this.lesson.id, wait = new Map(); box.hidden = false;
     box.innerHTML = `<header><h2>대본 · ${esc(this.lesson.title)}</h2><span id="sv">선생님만 볼 수 있습니다. 칠판에는 나오지 않습니다.</span><button data-a="x">닫기</button></header>

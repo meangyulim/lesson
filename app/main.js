@@ -77,14 +77,16 @@ async function startPad() {
 
   const sh = shelf(store, me.uid), mine = memo(localStorage, 'lesson:pad'), set = memo(localStorage, 'lesson:set');
   const dev = localStorage.getItem('lesson:dev') || 'd' + Math.random().toString(36).slice(2, 10); localStorage.setItem('lesson:dev', dev);
-  const opt = { desk: true, wall: true, ...set.get() }, tool = kit();
+  const opt = { desk: true, wall: true, pages: innerWidth > 1000, side: 'left', ...set.get() }, tool = kit();
   let pad = null, now = null, state = null, since = 0, up = false, sees = { n: 0, hold: false, off: false }, leave = () => {};
-  $('#bHome').innerHTML = icon('left') + '수업'; $('#pv').innerHTML = icon('left', 26); $('#nx').innerHTML = icon('right', 26); $('#bMore').innerHTML = icon('more'); fullscreen($('#bFull'));
+  $('#bHome').innerHTML = icon('left') + '수업'; $('#pv').innerHTML = icon('left', 26); $('#nx').innerHTML = icon('right', 26); $('#bMore').innerHTML = icon('more'); $('#pages [data-a=x]').innerHTML = icon('x', 18); fullscreen($('#bFull'));
 
-  /* 화면 나누기: 위에 도구, 가운데 장면, 아래에 쪽과 대본 */
+  /* 화면 나누기: 위에 도구, 옆에 전체 쪽, 가운데 장면, 아래에 쪽과 대본 */
   const bars = () => {
-    body.classList.toggle('desk', opt.desk); body.classList.toggle('idle', !pad); const top = $('#nav').offsetHeight + $('#tools').offsetHeight, room = innerHeight - top - innerWidth * 9 / 16, h = Math.round(opt.desk ? Math.min(250, Math.max(118, room)) : Math.min(72, Math.max(52, room)));
-    body.style.setProperty('--foot', h + 'px'); player.pad = { top, bottom: pad ? h : 0 }; player.fit(); $('#bNote').classList.toggle('on', opt.desk); if (desk.lesson) desk.th.fit(desk.small);
+    body.classList.toggle('desk', opt.desk); body.classList.toggle('idle', !pad); body.classList.toggle('pages', !!pad && opt.pages); body.classList.toggle('flip', opt.side === 'right'); $('#pages').hidden = !pad || !opt.pages;
+    const side = $('#pages').offsetWidth, top = $('#nav').offsetHeight + $('#tools').offsetHeight, room = innerHeight - top - (innerWidth - side) * 9 / 16, h = Math.round(opt.desk ? Math.min(250, Math.max(118, room)) : Math.min(72, Math.max(52, room)));
+    body.style.setProperty('--foot', h + 'px'); player.pad = { top, bottom: pad ? h : 0, left: opt.side === 'left' ? side : 0, right: opt.side === 'right' ? side : 0 }; player.fit(); $('#bNote').classList.toggle('on', opt.desk); $('#bPages').classList.toggle('on', opt.pages);
+    $('#pages [data-a=side]').textContent = opt.side === 'left' ? '오른쪽에 두기' : '왼쪽에 두기'; desk.sized(); picked(ink.sel);
   };
   const status = () => {
     const live = !!(state && state.live), text = sees.off ? '칠판을 가려 두었습니다' : sees.hold ? `칠판은 ${sees.n + 1}쪽에 있습니다` : '', st = $('#st');
@@ -110,8 +112,8 @@ async function startPad() {
   const picked = s => { const e = $('#pick'); e.hidden = !s; if (!s) return; e.querySelector('span').innerHTML = tool.pen.cs.map(c => `<button data-c="${c}" aria-label="${toHex(c)}로 바꾸기"><i style="background:${toHex(c)}"></i></button>`).join(''); const [a, b, c, d] = s.box, [x, y] = player.spot((a + c) / 2, d), t = player.spot(0, b)[1]; e.style.left = Math.min(innerWidth - 220, Math.max(220, x)) + 'px'; e.style.top = (y + 74 < innerHeight - player.pad.bottom ? y + 18 : Math.max(player.pad.top + 6, t - 62)) + 'px'; };
   drawKit = toolbar($('#tools'), $('#pop'), ink, tool);
   $('#pick').onclick = e => { const { a, c } = (e.target.closest('button') || {}).dataset || {}; if (c && ink.sel) ink.selColor(+c); else if (a && ink.sel) ({ dup: ink.selDup, copy: ink.selCopy, drop: ink.selDrop })[a](); };
-  // 쓰다가 아래쪽에 닿은 손바닥이 쪽을 넘기거나 대본을 열지 않게
-  let palm = false; $('#foot').addEventListener('pointerdown', e => { palm = e.pointerType === 'touch' && ink.rest() < 900; }, true); $('#foot').addEventListener('click', e => { if (palm) { e.stopPropagation(); e.preventDefault(); palm = false; ink.stat.palm++; } }, true);
+  // 쓰다가 아래나 옆에 닿은 손바닥이 쪽을 넘기거나 대본을 열지 않게
+  let palm = false; for (const x of [$('#foot'), $('#pages')]) { x.addEventListener('pointerdown', e => { palm = e.pointerType === 'touch' && ink.rest() < 900; }, true); x.addEventListener('click', e => { if (palm) { e.stopPropagation(); e.preventDefault(); palm = false; ink.stat.palm++; } }, true); }
 
   const on = {
     scene(n) { if (n !== player.go) ink.pick(null); player.go = n; page(n); },
@@ -138,14 +140,15 @@ async function startPad() {
   const toggle = checker({ ink, player, pad: () => pad, board: () => state, since: () => since, practice });
   $('#bHome').onclick = quit; $('#pv').onclick = () => move(-1); $('#nx').onclick = () => move(1); $('#st').onclick = () => $('#link').hidden ? link.open($('#st')) : link.shut();
   $('#bPeek').onclick = () => { ink.flush(); pad.peek(!sees.hold); }; $('#bSend').onclick = () => { ink.flush(); pad.send(); }; $('#bOff').onclick = () => pad.hide(!sees.off);
-  $('#bPages').onclick = () => { ink.flush(); desk.pages(); }; $('#bNote').onclick = () => { opt.desk = !opt.desk; set.set(opt); bars(); desk.draw(); };
+  const pages = o => { ink.flush(); if (player.zoom.k > 1) { player.look({ k: 1, x: 0, y: 0 }, true); $('#bZoom').hidden = true; } Object.assign(opt, o); set.set(opt); bars(); desk.mark(true); };
+  $('#bPages').onclick = () => pages({ pages: !opt.pages }); $('#pages [data-a=x]').onclick = () => pages({ pages: false }); $('#pages [data-a=side]').onclick = () => pages({ side: opt.side === 'left' ? 'right' : 'left' }); $('#bNote').onclick = () => { opt.desk = !opt.desk; set.set(opt); bars(); desk.draw(); };
   $('#bZoom').onclick = () => { player.look({ k: 1, x: 0, y: 0 }, true); $('#bZoom').hidden = true; picked(ink.sel); };
   $('#bMore').onclick = () => { menu(); more.hidden = !more.hidden; };
   more.addEventListener('change', e => { tool[e.target.dataset.f] = e.target.checked; keep(tool); });
   more.addEventListener('click', e => { const a = e.target.dataset.a; if (!a) return; more.hidden = true; a === 'check' ? toggle() : quit(); });
   addEventListener('pointerdown', e => { for (const [p, b] of [[more, '#bMore'], [link.box, '#st']]) if (!p.hidden && !p.contains(e.target) && !e.target.closest(b)) p.hidden = true; }, true);
   addEventListener('keydown', e => {
-    if (!pad || !card.hidden || /^(INPUT|TEXTAREA)$/.test(e.target.tagName) || !$('#pages').hidden || !$('#script').hidden || !link.box.hidden) return;
+    if (!pad || !card.hidden || /^(INPUT|TEXTAREA)$/.test(e.target.tagName) || !$('#script').hidden || !link.box.hidden) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? ink.redo() : ink.undo(); }
     else if (e.key === 'ArrowRight' || e.key === 'PageDown') move(1); else if (e.key === 'ArrowLeft' || e.key === 'PageUp') move(-1); else if ((e.key === 'Delete' || e.key === 'Backspace') && ink.sel) ink.selDrop();
   });
@@ -176,7 +179,7 @@ async function startPad() {
     say('여는 중입니다', '');
     const over = new Promise(ok => { leave = ok; });
     try { await start(s); } catch (e) { pad = null; if (e.code === 'lesson/gone') { await sh.forget(s); continue; } return fail(e); }
-    hide(); word = await over; pad = null; now = null; state = null; bars(); ink.pick(null); ink.setLive([]); for (const x of ['#pages', '#script', '#check', '#more', '#pop', '#link']) $(x).hidden = true;
+    hide(); word = await over; pad = null; now = null; state = null; bars(); ink.pick(null); ink.setLive([]); for (const x of ['#script', '#check', '#more', '#pop', '#link']) $(x).hidden = true;
     if (word) await new Promise(ok => { show(`<h1>${esc(word)}</h1><p>여기서 쓴 글씨는 저장되어 있습니다.</p><button class="soft">수업 고르기로</button>`); card.onclick = e => { if (e.target.closest('button')) ok(); }; });
   }
 }

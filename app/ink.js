@@ -8,7 +8,7 @@ const now = () => performance.now();
 
 export class Book {
   constructor(key) {                                         // key가 있으면 이 기기에도 적어 둔다
-    this.key = key; this.map = new Map(); this.dead = new Set(); this.on = () => {}; this.t = 0; this.busy = () => false;
+    this.key = key; this.map = new Map(); this.dead = new Set(); this.on = () => {}; this.heard = () => {}; this.t = 0; this.busy = () => false;
     if (!key) return;
     try { const d = JSON.parse(localStorage.getItem(key)); if (d) { d.ink.forEach(s => this.map.set(s.i, modern(s))); d.dead.forEach(i => this.dead.add(i)); } } catch { /* 처음 */ }
     addEventListener('pagehide', () => this.write());
@@ -16,10 +16,10 @@ export class Book {
   has(i) { return this.map.has(i); }
   all() { return [...this.map.values()]; }
   at(scene) { return this.all().filter(s => s.s === scene); }
-  add(s) { if (this.dead.has(s.i)) return; const old = this.map.get(s.i); this.map.set(s.i, s); this.on(s, old ? old : null); this.save(); }
-  remove(i) { const s = this.map.get(i); if (s) { this.map.delete(i); this.on(null, s); } this.save(); }
+  add(s) { if (this.dead.has(s.i)) return; const old = this.map.get(s.i); this.map.set(s.i, s); this.on(s, old ? old : null); this.heard(s.s); this.save(); }
+  remove(i) { const s = this.map.get(i); if (s) { this.map.delete(i); this.on(null, s); this.heard(s.s); } this.save(); }
   kill(i) { this.dead.add(i); this.remove(i); }              // 지운 획은 이름을 남겨 다시 살아나지 않게 한다
-  reset() { this.map.clear(); this.dead.clear(); this.on(null, null); this.save(); }
+  reset() { this.map.clear(); this.dead.clear(); this.on(null, null); this.heard(null); this.save(); }
   // 기기에 적는 일은 글씨가 많으면 오래 걸린다. 쓰는 도중에는 미루고 손을 멈췄을 때 한다(서버에는 획마다 이미 갔다).
   save() { if (!this.key) return; clearTimeout(this.t); this.t = setTimeout(() => this.busy() ? this.save() : this.write(), 1200); }
   write() { if (!this.key) return; clearTimeout(this.t); try { localStorage.setItem(this.key, JSON.stringify({ ink: this.all(), dead: [...this.dead].slice(-4000) })); } catch { /* 꽉 참 */ } }

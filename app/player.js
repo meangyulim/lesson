@@ -43,8 +43,8 @@ export class Player {
   }
   jump(n) { this.u = this.go = n; this.stale = true; }                          // 움직임 없이 바로
   fit() {
-    const { top, bottom } = this.pad, h = innerHeight - top - bottom, s = Math.min(innerWidth / W, h / H), D = devicePixelRatio || 1;
-    this.base = { s, x: (innerWidth - W * s) / 2, y: top + (h - H * s) / 2 }; if (this.zoom.k === 1) this.zoom = { k: 1, x: this.base.x, y: this.base.y }; this.place();
+    const { top, bottom, left = 0, right = 0 } = this.pad, h = innerHeight - top - bottom, w = innerWidth - left - right, s = Math.min(w / W, h / H), D = devicePixelRatio || 1;
+    this.base = { s, x: left + (w - W * s) / 2, y: top + (h - H * s) / 2 }; if (this.zoom.k === 1) this.zoom = { k: 1, x: this.base.x, y: this.base.y }; this.place();
     const k = clamp(s * D, .5, this.fine); this.cv.width = W * k; this.cv.height = H * k; this.g.setTransform(k, 0, 0, k, 0, 0); this.stale = true;
     this.size(clamp(s * D * this.zoom.k, .6, 2.4), this.zoom.k);
   }
