@@ -1,17 +1,28 @@
 // 획 하나를 다루는 계산. 화면도 서버도 모른다(그래서 따로 시험할 수 있다).
-// 획: { i 이름, s 장면, c 색, w 굵기, k 1이면 형광펜, p [x,y,f, x,y,f, …] }  f는 0~99, 그 자리의 굵기
-const TAU = Math.PI * 2, LOW = .3, SPAN = 1.4;
+// 획: { i 이름, s 장면, c 색, w 굵기, k 1 형광펜 · 2 점선, p [x,y,f, x,y,f, …] }  f는 0~99, 그 자리의 굵기
+const TAU = Math.PI * 2, LOW = .12, SPAN = 2;
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const newId = () => 's' + Math.random().toString(36).slice(2, 10);
 export const round = v => Math.round(v * 10) / 10;
 
 /* ───── 필압 ───── */
-export const wide = f => LOW + SPAN * f / 99;                // f → 굵기 배수 0.3~1.7
-export const FEEL = [0, .55, .85, 1.2];                      // 볼펜, 필압 약하게, 보통, 강하게
+export const wide = f => LOW + SPAN * f / 99;                // f → 굵기 배수 0.12~2.12
+export const code = k => Math.round(clamp((k - LOW) / SPAN, 0, 1) * 990) / 10;
+export const MID = code(1);                                  // 배수 1: 정한 굵기 그대로
+// 색은 0x1000000 + RRGGBB. 처음 만든 글씨는 색이 번호(0~5)이고 f의 눈금도 달라(0.3~1.7배) 읽을 때 지금 방식으로 고친다.
+const FIRST = ['FFFFFF', 'FFE066', '74D3FF', 'FF86B0', '7CE8A4', 'FFA45C'];
+export const modern = s => s.c >= 0x1000000 ? s : { ...s, c: 0x1000000 + parseInt(FIRST[s.c] || FIRST[0], 16), p: s.p.map((v, i) => i % 3 === 2 ? code(.3 + 1.4 * v / 99) : v) };
 // 누르는 힘(0~1)을 f로. 애플펜슬은 보통 글씨에서 0.1~0.5가 나오므로 그 사이가 잘 벌어지게 한다.
-export const press = (x, feel) => Math.round(clamp((1 + feel * (.35 + 1.5 * clamp(x, 0, 1) ** .65 - 1) - LOW) / SPAN, 0, 1) * 99);
+// feel 0이면 필압을 쓰지 않고, 클수록 차이가 커진다.
+export const press = (x, feel) => code(1 + feel * (.35 + 1.5 * clamp(x, 0, 1) ** .65 - 1));
 // 필압이 없는 손가락·마우스·칠판 터치는 빠를수록 가늘게 흉내 낸다. v는 1/1000초에 움직인 거리.
 export const speed = v => clamp(.62 - v * .16, .08, .62);
+// 획 끝을 뾰족하게. tip 0~1, len은 뾰족해지는 길이
+export function taper(p, tip, len) {
+  if (!tip || p.length < 9) return p; const q = [...p]; let d = 0;
+  for (let i = p.length - 3; i >= 0 && d < len; i -= 3) { q[i + 2] = code(wide(p[i + 2]) * (1 - tip * (1 - d / len) ** 1.3)); if (i) d += Math.hypot(p[i] - p[i - 3], p[i + 1] - p[i - 2]); }
+  return q;
+}
 
 /* ───── 모양: 점 사이를 부드러운 곡선으로 잇고 자리마다 굵기를 준다 ───── */
 export function spine(s) {
@@ -30,8 +41,9 @@ export function spine(s) {
 }
 // 동그라미와 사다리꼴을 모두 같은 방향으로 돌려 하나로 칠한다. 겹쳐도 구멍이나 이음매가 생기지 않는다.
 export function outline(s, path) {
-  const q = spine(s); let o = null;
+  const q = spine(s), on = s.w * 2.4 + 7, all = on + s.w * 2 + 9; let o = null, d = 0, z = q[0];
   for (const a of q) {
+    if (s.k === 2) { d += Math.hypot(a[0] - z[0], a[1] - z[1]); z = a; if (d % all > on) { o = null; continue; } }        // 점선의 빈 자리
     path.moveTo(a[0] + a[2], a[1]); path.arc(a[0], a[1], a[2], 0, TAU);
     if (o) {
       const dx = a[0] - o[0], dy = a[1] - o[1], d = Math.hypot(dx, dy);
@@ -79,7 +91,7 @@ export const lassoed = (list, poly) => list.filter(s => { let k = 0; const n = s
 export const moved = (s, m) => ({ ...s, i: newId(), w: round(s.w * m.k), p: s.p.map((v, j) => j % 3 === 2 ? v : round(j % 3 ? m.oy + (v - m.oy) * m.k + m.dy : m.ox + (v - m.ox) * m.k + m.dx)) });
 
 /* ───── 도형: 그리고 잠깐 멈추면 반듯하게 ───── */
-const walk = (pts, close, f = 50) => { const out = [], q = close ? [...pts, pts[0]] : pts; for (let i = 1; i < q.length; i++) { const [x0, y0] = q[i - 1], [x1, y1] = q[i], m = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / 24)); for (let j = i === 1 ? 0 : 1; j <= m; j++) out.push(round(x0 + (x1 - x0) * j / m), round(y0 + (y1 - y0) * j / m), f); if (i < q.length - 1) out.push(...out.slice(-3), ...out.slice(-3)); } return out; };
+const walk = (pts, close, f = MID) => { const out = [], q = close ? [...pts, pts[0]] : pts; for (let i = 1; i < q.length; i++) { const [x0, y0] = q[i - 1], [x1, y1] = q[i], m = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / 24)); for (let j = i === 1 ? 0 : 1; j <= m; j++) out.push(round(x0 + (x1 - x0) * j / m), round(y0 + (y1 - y0) * j / m), f); if (i < q.length - 1) out.push(...out.slice(-3), ...out.slice(-3)); } return out; };
 export const line = (x0, y0, x1, y1) => {                    // 거의 가로·세로면 딱 맞춘다
   const a = Math.abs(Math.atan2(y1 - y0, x1 - x0)), t = .045; if (a < t || Math.PI - a < t) y1 = y0; else if (Math.abs(a - Math.PI / 2) < t) x1 = x0;
   return walk([[x0, y0], [x1, y1]]);
@@ -88,7 +100,7 @@ const corners = (q, eps) => { if (q.length < 3) return q; let m = 0, at = 0; con
 export function shape(p) {                                   // { kind, p } 또는 null
   const q = []; for (let i = 0; i < p.length; i += 3) q.push([p[i], p[i + 1]]);
   let len = 0; for (let i = 1; i < q.length; i++) len += Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]);
-  if (len < 60) return null;
+  if (len < 110) return null;                                // 작은 글씨의 받침이나 점을 도형으로 바꾸지 않는다
   const a = q[0], b = q.at(-1), gap = Math.hypot(a[0] - b[0], a[1] - b[1]);
   if (gap > len * .9 && Math.max(...q.map(c => far(c[0], c[1], ...a, ...b))) < gap * .07) return { kind: 'line', p: line(...a, ...b) };
   if (gap > len * .22) return null;                          // 닫히지 않은 모양은 그대로 둔다
@@ -97,7 +109,7 @@ export function shape(p) {                                   // { kind, p } 또�
   const off = q.reduce((t, c) => t + Math.abs(Math.hypot((c[0] - cx) / rx, (c[1] - cy) / ry) - 1), 0) / q.length;
   if (off < .075) {
     if (Math.abs(rx - ry) < Math.max(rx, ry) * .14) rx = ry = (rx + ry) / 2;
-    const m = Math.max(24, Math.round((rx + ry) / 5)), o = []; for (let i = 0; i <= m; i++) o.push(round(cx + rx * Math.cos(TAU * i / m)), round(cy + ry * Math.sin(TAU * i / m)), 50);
+    const m = Math.max(24, Math.round((rx + ry) / 5)), o = []; for (let i = 0; i <= m; i++) o.push(round(cx + rx * Math.cos(TAU * i / m)), round(cy + ry * Math.sin(TAU * i / m)), MID);
     return { kind: 'round', p: o };
   }
   // 모서리: 가장 먼 점에서 시작해 한 바퀴 돌며 꺾인 곳을 찾는다

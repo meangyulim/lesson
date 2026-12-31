@@ -3,6 +3,7 @@ const box = document.getElementById('check');
 export function checker({ ink, player, pad, board, since, practice }) {
   const rows = () => {
     const b = board() || {}, min = since() ? (Date.now() - since()) / 60000 : 0, s = ink.stat, alone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    const mid = l => l.length > 20 ? [...l].sort((a, b) => a - b)[l.length >> 1] : null, gap = mid(s.gap), late = mid(s.late), hz = s.hz.length > 60 ? mid(s.hz.slice(1).map((t, i) => t - s.hz[i])) : null;
     const sec = v => v == null ? '아직' : (v / 1000).toFixed(2) + '초';
     return [
       ['10분 동안 이어짐', `${Math.floor(min)}분 ${Math.floor(min % 1 * 60)}초`, min >= 10 ? 1 : null],
@@ -16,6 +17,10 @@ export function checker({ ink, player, pad, board, since, practice }) {
       ['펜 알아봄', s.pen ? '네' : '펜으로 써 보세요', s.pen || null],
       ['펜 필압', s.force ? `읽힘 (가장 세게 ${Math.round(s.max * 100)}%)` : s.pen ? '아직 안 읽힘' : '아직', s.force || null],
       ['한 번에 받은 점', s.dense ? s.dense + '개' : '아직', null],
+      ['쓰는 동안 화면', gap ? `1초에 ${Math.round(1000 / gap)}장` : '몇 줄 써 보세요', gap ? gap < 25 : null],
+      ['펜 신호', hz ? `1초에 ${Math.round(1000 / hz)}번, ${late.toFixed(0)}ms 만에 도착` : '몇 줄 써 보세요', null],
+      ['두 손가락 확대', s.zoom + '번', null],
+      ['손가락 닿은 넓이', s.touch ? s.touch + 'px' : '아직', null],
       ['막은 손바닥', s.palm + '번', null],
       ['여는 방법', alone ? '홈 화면 아이콘' : '브라우저', null]
     ];

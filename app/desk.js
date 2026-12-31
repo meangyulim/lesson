@@ -17,10 +17,11 @@ export class Desk {
   at(n, shown) { this.n = n; this.shown = shown; this.draw(); }
   draw() {
     if (!this.lesson) return; const n = this.n + 1, end = n >= this.lesson.count, t = this.notes[this.n];
-    $('#next').disabled = end; $('#next b').textContent = end ? '마지막 장면입니다' : `다음 ${n + 1}쪽`; this.small.style.visibility = end ? 'hidden' : '';
+    $('#next').disabled = end; $('#next b').textContent = end ? '마지막 쪽' : `다음: ${this.names[n]}`; this.small.style.visibility = end ? 'hidden' : '';
     if (!end) this.th.paint(this.small, n, this.book.at(n));
-    $('#note').innerHTML = t ? `<span>${esc(t)}</span>` : '<em>이 장면의 대본이 없습니다. 눌러서 쓰세요.</em>'; $('#note').scrollTop = 0;
+    $('#note').innerHTML = t ? `<span>${esc(t)}</span>` : '<em>이 쪽의 대본을 쓰려면 누르세요. 칠판에는 나오지 않습니다.</em>'; $('#note').scrollTop = 0;
   }
+  shots(box) { box.innerHTML = ''; for (let i = 0; i < Math.min(3, this.lesson.count); i++) { const h = document.createElement('span'); h.className = 'hole'; const e = this.th.make(); h.append(e); box.append(h); this.th.paint(e, i, []); } }
   pages() {
     const box = $('#pages'), l = this.lesson; box.hidden = false;
     box.innerHTML = `<header><h2>전체 쪽</h2><button data-a="x">닫기</button></header><div class="grid">${this.names.map((t, i) => `<button data-n="${i}" class="${i === this.n ? 'on' : ''}"><span class="hole"></span><b>${i + 1}. ${esc(t)}</b>${i === this.shown ? '<small>칠판</small>' : ''}</button>`).join('')}</div>`;

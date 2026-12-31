@@ -1,15 +1,16 @@
 // 장면과 글씨 맞추기. store가 파이어베이스인지 연습용인지는 모른다.
 // 글씨의 원본은 언제나 아이패드다. 칠판은 읽기만 하고, 쓰는 곳은 자기 연결 번호(pair)뿐이다.
 // 아이패드가 칠판 필기를 켜 두었을 때만 칠판이 우편함(wall)에 획을 넣고, 아이패드가 꺼내 공책에 옮겨 적는다.
+import { modern } from './stroke.js';
 const LIFE = 600000, BEAT = 10000;
 const denied = e => /permission.?denied/i.test(String(e && (e.code || '') + (e.message || '')));
 const rand = n => crypto.getRandomValues(new Uint32Array(1))[0] % n;
 const rid = n => Array.from({ length: n }, () => 'abcdefghijkmnpqrstuvwxyz23456789'[rand(32)]).join('');
 
 // 획 하나: { i 이름, s 장면, c 색, w 굵기, p [x,y,세기, x,y,세기, …] }
-const pack = s => ({ c: s.c, w: s.w, ...(s.k ? { k: 1 } : {}), p: s.p.join() });
+const pack = s => ({ c: s.c, w: s.w, ...(s.k ? { k: s.k } : {}), p: s.p.join() });
 const nums = t => String(t).split(',').map(Number);
-export const unpack = (i, s, v) => ({ i, s, c: v.c, w: v.w, ...(v.k ? { k: 1 } : {}), p: nums(v.p) });
+export const unpack = (i, s, v) => modern({ i, s, c: v.c, w: v.w, ...(v.k ? { k: v.k } : {}), p: nums(v.p) });
 // 쓰는 중인 획을 0.04초마다 새로 생긴 점만 보낸다
 function quill(store, path, ok, fail) {
   let cur = null, sent = 0, k = 0;
@@ -59,7 +60,7 @@ export async function openBoard(store, on, memo, report = () => ({})) {
       for (let s = 0; s < count; s++) offs.push(store.onKids(`rooms/${r}/ink/${s}`, {
         add: (i, v) => on.ink.add(unpack(i, s, v)), change: (i, v) => on.ink.add(unpack(i, s, v)), remove: i => on.ink.remove(i) }, bye));
       hear(`rooms/${r}/live`, v => { if (v) delete (v = { ...v })[me]; on.live(strokes(v)); }, bye);
-      hear(`rooms/${r}/boards/${me}`, v => { may = v === 'write'; if (may) store.gone(`rooms/${r}/live/${me}`); else pen.stop(); on.pen(may); }, bye);
+      hear(`rooms/${r}/boards/${me}`, v => { if (v == null) return bye(); may = v === 'write'; if (may) store.gone(`rooms/${r}/live/${me}`); else pen.stop(); on.pen(may); }, bye);
       const t = setInterval(pen.tick, 40); offs.push(() => clearInterval(t));
       hear(`rooms/${r}/probe`, t => { if (!t) return; if (skip) { skip = false; return; } late.push(Math.max(0, store.now() - t)); if (late.length > 400) late.shift(); });
     }, bye);
@@ -97,7 +98,7 @@ function strokes(v) {                                        // live 아래에 �
     if (!o || !o.h) continue;
     const [s, c, w, k] = nums(o.h), p = [];
     for (const j of Object.keys(o).filter(j => j !== 'h').sort((a, b) => a - b)) if (o[j] != null) p.push(...nums(o[j]));
-    if (p.length) out.push({ i, s, c, w, ...(k ? { k: 1 } : {}), p });
+    if (p.length) out.push({ i, s, c, w, ...(k ? { k } : {}), p });
   }
   return out;
 }
@@ -187,7 +188,7 @@ export async function openPad(store, me, s, book, memo, on) {
     pen.tick();
   };
   const timers = [setInterval(flush, 40), setInterval(look, 3000),
-    setInterval(() => { if (up && last && !closed) store.set(at('probe'), store.now()).catch(() => {}); }, 2000)];
+    setInterval(() => { if (up && pair && last && !closed) store.set(at('probe'), store.now()).catch(() => {}); }, 2000)];
   function stop() { closed = true; timers.forEach(clearInterval); offPair.forEach(f => f()); offs.forEach(f => f()); }
   const turn = o => { r++; note(); o[at('scene')] = scene(); put(mark(o)); };
 
@@ -215,6 +216,7 @@ export async function openPad(store, me, s, book, memo, on) {
       await store.set(`${mine}/open/pair`, pair);
       return null;
     },
+    async unlink() { if (!pair) return; offPair.forEach(f => f()); offPair = []; pair = last = null; look(); note(); await store.update('/', { [at('boards')]: null, [`${mine}/open/pair`]: null }); },      // 칠판만 뗀다
     async end() {                                            // 글씨는 반별 공책에 이미 있다. 빠진 것이 없는지 보고 수업만 지운다
       await meet();
       closed = true;

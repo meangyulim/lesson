@@ -9,7 +9,7 @@ export class Player {
     this.stage = stage; this.cv = document.createElement('canvas'); this.g = this.cv.getContext('2d'); stage.append(this.cv);
     this.words = document.createElement('div'); stage.append(this.words);
     this.u = this.go = 0; this.lesson = null; this.fps = null; this.pad = { top: 0, bottom: 0 }; this.after = () => {}; this.size = () => {};
-    this.zoom = { k: 1, x: 0, y: 0 }; this.still = () => false; this.stale = true;      // still: 쓰는 동안에는 멈춘 배경을 다시 그리지 않아 펜이 빨라진다
+    this.zoom = { k: 1, x: 0, y: 0 }; this.still = () => false; this.stale = true; this.drawn = 0; this.idle = 0; this.fine = 1.5;      // still: 쓰는 동안에는 멈춘 배경을 다시 그리지 않아 펜이 빨라진다
     let prev = 0, clock = 0, frames = 0, spent = 0;
     const tick = t => {
       const real = (t - prev) / 1000 || 0, dt = Math.min(.3, real); prev = t; clock += dt;
@@ -22,7 +22,7 @@ export class Player {
           this.u = f ? Math.min(go, this.u + sp) : Math.max(go, this.u - sp); if (Math.abs(this.u - go) < 1e-6) this.u = go;
           if (this.u === go && spent > 1) { this.fps = Math.round(frames / spent); }
         } else frames = spent = 0;
-        if (this.u !== go || this.stale || !this.still()) { this.view.draw(this.u, clock); this.stale = false; }
+        if (this.u !== go || this.stale || (!this.still() && t - this.drawn >= this.idle)) { this.view.draw(this.u, clock); this.stale = false; this.drawn = t; }      // idle: 멈춘 장면은 띄엄띄엄 그려 힘을 아낀다
         this.els.forEach((d, k) => { d.style.opacity = this.lesson.show(k, this.u); });
         const near = Math.round(this.u); this.after(near, 1 - clamp((Math.abs(this.u - near) - .01) / .11, 0, 1));
       }
@@ -45,7 +45,7 @@ export class Player {
   fit() {
     const { top, bottom } = this.pad, h = innerHeight - top - bottom, s = Math.min(innerWidth / W, h / H), D = devicePixelRatio || 1;
     this.base = { s, x: (innerWidth - W * s) / 2, y: top + (h - H * s) / 2 }; if (this.zoom.k === 1) this.zoom = { k: 1, x: this.base.x, y: this.base.y }; this.place();
-    const k = clamp(s * D, .5, 1.5); this.cv.width = W * k; this.cv.height = H * k; this.g.setTransform(k, 0, 0, k, 0, 0); this.stale = true;
+    const k = clamp(s * D, .5, this.fine); this.cv.width = W * k; this.cv.height = H * k; this.g.setTransform(k, 0, 0, k, 0, 0); this.stale = true;
     this.size(clamp(s * D * this.zoom.k, .6, 2.4), this.zoom.k);
   }
   place() { const { s, x, y } = this.base, z = this.zoom, k = z.k; z.x = clamp(z.x, x + W * s * (1 - k), x); z.y = clamp(z.y, y + H * s * (1 - k), y); this.stage.style.transform = `translate(${z.x}px,${z.y}px) scale(${s * k})`; }
