@@ -8,7 +8,7 @@ const now = () => performance.now();
 
 export class Book {
   constructor(key) {                                         // key가 있으면 이 기기에도 적어 둔다
-    this.key = key; this.map = new Map(); this.dead = new Set(); this.on = () => {}; this.t = 0;
+    this.key = key; this.map = new Map(); this.dead = new Set(); this.on = () => {}; this.t = 0; this.busy = () => false;
     if (!key) return;
     try { const d = JSON.parse(localStorage.getItem(key)); if (d) { d.ink.forEach(s => this.map.set(s.i, s)); d.dead.forEach(i => this.dead.add(i)); } } catch { /* 처음 */ }
     addEventListener('pagehide', () => this.write());
@@ -20,7 +20,8 @@ export class Book {
   remove(i) { const s = this.map.get(i); if (s) { this.map.delete(i); this.on(null, s); } this.save(); }
   kill(i) { this.dead.add(i); this.remove(i); }              // 지운 획은 이름을 남겨 다시 살아나지 않게 한다
   reset() { this.map.clear(); this.dead.clear(); this.on(null, null); this.save(); }
-  save() { if (!this.key) return; clearTimeout(this.t); this.t = setTimeout(() => this.write(), 400); }
+  // 기기에 적는 일은 글씨가 많으면 오래 걸린다. 쓰는 도중에는 미루고 손을 멈췄을 때 한다(서버에는 획마다 이미 갔다).
+  save() { if (!this.key) return; clearTimeout(this.t); this.t = setTimeout(() => this.busy() ? this.save() : this.write(), 1200); }
   write() { if (!this.key) return; clearTimeout(this.t); try { localStorage.setItem(this.key, JSON.stringify({ ink: this.all(), dead: [...this.dead].slice(-4000) })); } catch { /* 꽉 참 */ } }
 }
 
@@ -233,7 +234,7 @@ export class Ink {
     };
     el.addEventListener('pointerup', lift); el.addEventListener('pointercancel', lift);
     for (const t of ['touchstart', 'touchmove', 'gesturestart', 'contextmenu', 'selectstart']) el.addEventListener(t, e => e.preventDefault(), { passive: false });
-    this.busy = () => id != null && mode !== 'dot';
+    this.busy = () => id != null && mode !== 'dot'; this.book.busy = () => this.busy() || now() - penAt < 900;
     this.flush = () => { if (id != null) end(); this.pick(null); };        // 장면을 넘기기 전에 쓰던 것을 마친다
   }
 }

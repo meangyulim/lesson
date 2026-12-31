@@ -5,7 +5,7 @@ const $ = q => document.querySelector(q);
 
 export class Desk {
   constructor({ book, go, sh }) {
-    this.book = book; this.go = go; this.sh = sh; this.notes = {}; this.lesson = null; this.n = 0; this.shown = 0; this.t = 0;
+    this.book = book; this.go = go; this.sh = sh; this.notes = {}; this.lesson = null; this.n = 0; this.shown = 0;
     $('#next').onclick = () => go(this.n + 1); $('#note').onclick = () => this.script(this.n);
     $('#pages').onclick = e => { const b = e.target.closest('[data-n]'); if (b) go(+b.dataset.n); if (b || e.target.closest('[data-a]') || e.target.id === 'pages') $('#pages').hidden = true; };
   }
@@ -21,7 +21,6 @@ export class Desk {
     if (!end) this.th.paint(this.small, n, this.book.at(n));
     $('#note').innerHTML = t ? `<span>${esc(t)}</span>` : '<em>이 장면의 대본이 없습니다. 눌러서 쓰세요.</em>'; $('#note').scrollTop = 0;
   }
-  ink() { clearTimeout(this.t); this.t = setTimeout(() => this.draw(), 900); }       // 글씨가 바뀌면 작은 그림도 고친다
   pages() {
     const box = $('#pages'), l = this.lesson; box.hidden = false;
     box.innerHTML = `<header><h2>전체 쪽</h2><button data-a="x">닫기</button></header><div class="grid">${this.names.map((t, i) => `<button data-n="${i}" class="${i === this.n ? 'on' : ''}"><span class="hole"></span><b>${i + 1}. ${esc(t)}</b>${i === this.shown ? '<small>칠판</small>' : ''}</button>`).join('')}</div>`;

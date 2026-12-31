@@ -100,7 +100,7 @@ async function startPad() {
   let drawKit = () => {};
   const via = k => (...a) => pad && pad[k](...a);
   ink.write({
-    scene: () => pad ? pad.scene : 0, begin: via('begin'), finish: s => { via('finish')(s); desk.ink(); }, drop: via('drop'), swap: (a, b) => { via('swap')(a, b); desk.ink(); }, dot: via('dot'),
+    scene: () => pad ? pad.scene : 0, begin: via('begin'), finish: via('finish'), drop: via('drop'), swap: via('swap'), dot: via('dot'),
     look: (v, done) => { if (v) { player.look(v, done); const k = player.zoom.k; $('#bZoom').hidden = k === 1; $('#bZoom').textContent = Math.round(k * 100) + '% ✕'; if (done) picked(ink.sel); } return player.look(); },
     changed: () => drawKit(), finger() { keep(tool); status(); }, picked: s => picked(s)
   }, tool);
