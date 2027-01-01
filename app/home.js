@@ -70,7 +70,7 @@ export async function choose({ sh, memo, dev, auto, practice, script, ready, sto
     const home = () => { const on = chosen(), l = subjects();
       return `${top()}<header class="top"><h2>수업</h2><span class="gap"></span><button class="main" data-a="make">${icon('plus', 20)}새 수업</button></header>
         ${l.length > 1 ? `<div class="subj">${l.map(n => `<button data-j="${esc(n)}" class="hue ${n === on ? 'on' : ''}">${esc(n || '과목 없음')}</button>`).join('')}</div>` : ''}${bad ? `<p class="bad">${esc(bad)}</p>` : ''}
-        ${d.sets.length ? `<div class="sets">${d.sets.filter(s => s.subject === on).map(folder).join('')}</div>${d.sets.every(s => s.made) ? '<p class="info foot">「새 수업」을 누르고 그 차시에 쓸 PPT, PDF, 대본, 활동지를 한꺼번에 골라 보세요. 수업마다 서류철이 하나씩 생깁니다.</p>' : ''}` : `<div class="lack">${art('chalk-carry')}<p>아직 수업이 없습니다. 「새 수업」을 누르고 이름을 적은 뒤, 그 수업에 쓸 파일을 넣어 주세요.</p></div>`}
+        ${d.sets.length ? `<div class="sets">${d.sets.filter(s => s.subject === on).map(folder).join('')}</div>${d.sets.every(s => s.made) ? '<p class="info foot">「새 수업」을 누르고 그 차시에 쓸 HTML, PPT, PDF, 대본, 활동지를 한꺼번에 골라 보세요. 수업마다 서류철이 하나씩 생깁니다.</p>' : ''}` : `<div class="lack">${art('chalk-carry')}<p>아직 수업이 없습니다. 「새 수업」을 누르고 이름을 적은 뒤, 그 수업에 쓸 파일을 넣어 주세요.</p></div>`}
         <footer class="low"><button data-a="drive">${d.drive ? '드라이브에 보관한 파일 보기' : '구글 드라이브 연결하기'}</button>${d.hidden.length ? '<button data-a="unhide">숨긴 예시 다시 보이기</button>' : ''}</footer>`; };
 
     /* ───── 수업 하나: 왼쪽은 자료, 오른쪽은 반 ───── */
@@ -93,7 +93,7 @@ export async function choose({ sh, memo, dev, auto, practice, script, ready, sto
         : `<div class="rooms">${[PREP, ...rooms(s)].map(x => tile(s, x)).join('')}${mode === 'add' ? form('반 이름 (예: 3-2)', '', '더하기', 20) : `<button class="plus" data-a="add">${icon('plus', 20)}반 더하기</button>${rooms(s).length ? '' : '<p class="info">수업하는 반을 더해 두면 진도와 글씨가 반마다 따로 남습니다.</p>'}`}</div>`;
       return `${top()}<nav class="path"><button data-a="home">${icon('left', 18)}${esc(s.subject || '수업')}</button></nav>
         <header class="top title"><div><h2>${name(s.title)}</h2><button class="dots" data-m="${esc(s.id)}" data-k="set" aria-label="이 수업 더 보기">${icon('more', 24)}</button></div><div class="acts">${s.dir && !practice ? `<a class="wax" href="https://drive.google.com/drive/folders/${esc(s.dir)}" target="_blank" rel="noopener">구글 드라이브에서 열기</a>` : ''}${s.items.length ? pick1() + choose1('파일 넣기') : ''}</div></header>${bad ? `<p class="bad">${esc(bad)}</p>` : ''}
-        ${s.items.length ? `<div class="pair"><div>${mats}</div><div class="runs"><h3>반별로 수업하기</h3>${runs}</div></div>` : `<div class="intro">${art('chalk-carry')}<div><h2>이 수업에 쓸 파일을 넣어 주세요</h2><p>PPT, PDF, 한글 파일을 한꺼번에 고를 수 있습니다. 칠판에 띄울 것, 나만 볼 대본, 학생에게 줄 활동지로 나누어 담습니다.</p><div class="acts">${choose1('파일 고르기')}${pick1()}</div></div></div>`}`;
+        ${s.items.length ? `<div class="pair"><div>${mats}</div><div class="runs"><h3>반별로 수업하기</h3>${runs}</div></div>` : `<div class="intro">${art('chalk-carry')}<div><h2>이 수업에 쓸 파일을 넣어 주세요</h2><p>HTML, PPT, PDF, 한글 파일을 한꺼번에 고를 수 있습니다. 칠판에 띄울 것, 나만 볼 대본, 학생에게 줄 활동지로 나누어 담습니다.</p><div class="acts">${choose1('파일 고르기')}${pick1()}</div></div></div>`}`;
     };
 
     /* 「⋯」을 누르면 열리는 창. 지우는 일은 한 번 더 묻는다 */
@@ -134,7 +134,7 @@ export async function choose({ sh, memo, dev, auto, practice, script, ready, sto
     const see = (id, key) => { const s = of(id), j = job(id, key), k = (d.kept[id] || {})[key], wait = j && j.blob ? null : stock.link(), blob = (async () => { await wait; return j && j.blob || stock.drive.get(j && j.file || k.file); })(), title = `${(room(key) || {}).name || ''} ${s ? s.title : ''} 필기`; if (wait) wait.catch(() => {}); blob.catch(() => {}); view({ title, get: () => blob, act: { name: '내려받기', stay: true, run: () => blob.then(b => hand(b, title + '.pdf'), () => {}) }, say: stock.say }); };
     // 원본을 받아 건넨다. 드라이브에 있으면 구글 창이 뜰 수 있어 누른 그 순간에 시작한다
     const get = async (name, f) => { const wait = stock.link(); try { await wait; await hand(await f(), name); } catch (e) { bad = stock.say(e); draw(); } };
-    const give = async x => { const own = await stock.here.get(x.id, 'src').catch(() => null); own ? hand(own, x.name || x.title) : get(x.name || x.title, () => stock.orig(x)); };
+    const give = async x => { const own = await stock.own(x).catch(() => null); own ? hand(own, x.name || x.title) : get(x.name || x.title, () => stock.orig(x)); };
     const open = x => { if (x.kind === 'made') return; if (!x.count) return x.file ? get(x.name || x.title, () => stock.orig(x)) : give(x); if (!has(x)) return; view({ title: x.title, pages: { count: x.count, get: n => stock.here.get(x.id, n) }, act: { name: '원본 내려받기', stay: true, run: () => x.file ? get(x.name || x.title, () => stock.orig(x)) : give(x) }, say: stock.say }); };
 
     /* ───── 선생님 관리, 로그아웃 ───── */

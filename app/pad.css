@@ -28,6 +28,7 @@
 .tool.on i,.cray.on i{transform:translate(-50%,var(--up,6px))}
 .tool::after,.cray::after{content:"";position:absolute;left:5px;right:5px;bottom:0;height:4px;border-radius:2px;background:var(--sun);transform:scaleX(0);transition:transform .16s}.tool.on::after,.cray.on::after{transform:none}
 .tool u{position:absolute;inset:0;background:var(--c);mix-blend-mode:multiply;-webkit-mask:0 0/100% 100% no-repeat;mask:0 0/100% 100% no-repeat}
+.t-hand{--h:68px;--a:192/235}.t-hand i{background-image:url(art/tool-hand.webp)}#tools:not(.web) .t-hand{display:none}
 .t-pen{--h:104px;--a:64/235}.t-pen i{background-image:url(art/tool-pen.webp)}.t-pen u{-webkit-mask-image:url(art/tip-pen.webp);mask-image:url(art/tip-pen.webp)}
 .t-mark{--h:94px;--a:110/235}.t-mark i{background-image:url(art/tool-mark.webp)}.t-mark u{-webkit-mask-image:url(art/tip-mark.webp);mask-image:url(art/tip-mark.webp)}
 .t-rub{--h:86px;--a:126/235}.t-rub i{background-image:url(art/tool-rub.webp)}

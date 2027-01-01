@@ -2,7 +2,7 @@
 // 글씨의 원본은 언제나 아이패드다. 칠판은 읽기만 하고, 쓰는 곳은 자기 연결 번호(pair)뿐이다.
 // 아이패드가 칠판 필기를 켜 두었을 때만 칠판이 우편함(wall)에 획을 넣고, 아이패드가 꺼내 공책에 옮겨 적는다.
 import { modern } from './stroke.js';
-import { spot, slim } from './parts.js';
+import { spot, slim, seat } from './parts.js';
 const LIFE = 600000, BEAT = 10000;
 const denied = e => /permission.?denied/i.test(String(e && (e.code || '') + (e.message || '')));
 const rand = n => crypto.getRandomValues(new Uint32Array(1))[0] % n;
@@ -24,7 +24,7 @@ function quill(store, path, ok, fail) {
 }
 
 /* ═════════ 칠판 ═════════
-   on: code(번호) open(수업 정보, 방 이름)→장면 수 scene(번호, 가림) dot([x,y] 또는 null) pen(써도 됨) ink.add/ink.remove live(획들) close() up(연결됨)
+   on: code(번호) open(수업 정보, 방 이름)→장면 수 act(자료 차례, 한 일 또는 null 처음부터) scene(번호, 가림) dot([x,y] 또는 null) pen(써도 됨) ink.add/ink.remove live(획들) close() up(연결됨)
    memo: 새로 고침해도 이어지게 { room, code }를 적어 두는 곳 */
 export async function openBoard(store, on, memo, report = () => ({})) {
   const me = await store.board(), fail = e => console.warn('[칠판 필기]', e), pen = quill(store, () => `rooms/${room}/live/${me}`, () => up && room, fail);
@@ -56,6 +56,8 @@ export async function openBoard(store, on, memo, report = () => ({})) {
       if (entered) return; entered = true; late.length = 0; net.drops = 0; skip = true;
       const count = await on.open(m, r);
       if (my !== run) return;
+      // 넣은 HTML에서 만진 것. 늦게 들어와도 처음부터 모두 온다
+      Object.values(m.parts || {}).forEach((p, i) => { if (p.kind === 'html') offs.push(store.onKids(`rooms/${r}/act/${i}`, { add: (k, v) => on.act(i, JSON.parse(v)), change() {}, remove: () => on.act(i, null) }, bye)); });
       hear(`rooms/${r}/scene`, v => { if (v) on.scene(v.n, !!v.off); }, bye);
       hear(`rooms/${r}/dot`, v => on.dot(v ? nums(v) : null), bye);
       for (let s = 0; s < count; s++) offs.push(store.onKids(`rooms/${r}/ink/${s}`, {
@@ -107,14 +109,14 @@ function strokes(v) {                                        // live 아래에 �
 /* ═════════ 아이패드 ═════════
    s: { lesson 수업, parts 수업에 든 자료들(lay), key 반 이름표, name 반 이름, dev 이 기기, room 이어서 할 때, pair, ink 저장된 획들, n 시작 쪽 }
    book: 내 글씨 전부(ink.js의 Book). 서버와 다르면 언제나 이쪽이 맞다.
-   on: scene(내 장면) show({n 칠판 장면, hold 먼저 보기, off 가림}) live(칠판에서 쓰는 중인 획들) board(상태 또는 null) up(연결됨) fail(오류) gone(다른 기기가 가져감)
+   on: scene(내 장면) undo(자료 차례, 몇 번) 만진 것을 없던 일로 show({n 칠판 장면, hold 먼저 보기, off 가림}) live(칠판에서 쓰는 중인 획들) board(상태 또는 null) up(연결됨) fail(오류) gone(다른 기기가 가져감)
    글씨는 수업(rooms)과 반별 공책(saved)에 한꺼번에 적는다. 둘 다 되거나 둘 다 안 된다.
    rooms에는 수업 전체의 쪽 번호로, saved에는 자료마다 그 자료의 쪽 번호로 적는다. */
 export async function openPad(store, me, s, book, memo, on) {
   const { lesson, key, name, dev } = s, mine = `saved/${me.uid}`, parts = s.parts || [{ id: lesson, from: 0 }], home = (n, i) => { const [id, p] = spot(parts, n); return `${mine}/ink/${id}/${key}/${p}/${i}`; };
   let room = s.room || null, n = s.n || 0, r = 1, off = false, view = n, hold = false;
   let up = false, closed = false, going = null, wall = s.wall !== false;
-  let pair = s.pair || null, offPair = [], last = null, drops = 0, dot = null, dotSent = null;
+  let pair = s.pair || null, offPair = [], last = null, drops = 0, dot = null, dotSent = null, held = []; const acts = {}, act = (i, v) => { const k = acts[i] || 0; acts[i] = k + 1; put({ [at(`act/${i}/${k}`)]: JSON.stringify(v) }); };      // acts: 자료마다 다음에 적을 번호 · held: 먼저 보는 동안 만진 것
   const at = p => `rooms/${room}/${p}`;
   const quiet = e => { if (!closed) on.fail(e); };
   const note = () => memo.set({ room, owner: me.uid, n, r, off, t: store.now() });
@@ -198,9 +200,13 @@ export async function openPad(store, me, s, book, memo, on) {
     get scene() { return view; }, get shown() { return n; }, get hold() { return hold; }, get off() { return off; },
     get drops() { return drops; }, get up() { return up; }, room, sync: meet,
     go(to) { if (to === view) return; view = to; if (!hold) { n = to; turn({}); } on.scene(view); tell(); },
-    peek(v) { hold = v; if (!v && view !== n) on.scene(view = n); tell(); },            // 먼저 보기: 칠판은 두고 나만 넘긴다
-    send() { hold = false; if (view !== n) { n = view; turn({}); } tell(); },
+    peek(v) { hold = v; if (!v) { const l = held; held = []; for (const i of new Set(l.map(x => x[0]))) on.undo(i, l.filter(x => x[0] === i).length); if (view !== n) on.scene(view = n); } tell(); },            // 먼저 보기: 칠판은 두고 나만 넘긴다. 그만두면 그동안 HTML에서 만진 것은 없던 일이 된다
+    send() { hold = false; for (const x of held.splice(0)) act(...x); if (view !== n) { n = view; turn({}); } tell(); },
     hide(v) { off = v; turn({}); tell(); },
+    // 넣은 HTML에서 한 일. i는 몇째 자료인지. 이 기기를 다시 열었을 때도 acts로 받아 그대로 되살린다
+    act(i, v) { if (hold && seat(parts, n) === i) held.push([i, v]); else act(i, v); },      // 먼저 보는 동안 칠판에 떠 있는 자료를 만진 것은 보낼 때 함께 보낸다
+    async acts(i) { const l = Object.entries(await store.get(at('act/' + i)) || {}).filter(x => x[1]).sort((a, b) => a[0] - b[0]); acts[i] = l.length ? +l.at(-1)[0] + 1 : 0; return l.map(x => JSON.parse(x[1])); },
+    redo(i) { held = held.filter(x => x[0] !== i); acts[i] = 0; put({ [at('act/' + i)]: null }); },
     dot(p) { dot = p && !off && view === n ? p.join() : null; if (!p) flush(); },
     begin: pen.begin,
     finish(s) { pen.stop(); const o = { [at(`live/${me.uid}/${s.i}`)]: null }; both(o, s.s, s.i, pack(s)); put(mark(o)); },

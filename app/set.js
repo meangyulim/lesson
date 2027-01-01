@@ -1,18 +1,19 @@
 // 자료 여러 개를 수업 하나로 이어 보여 준다. player.js가 아는 모양({ count, dur, text, show, create … })을 그대로 내놓는다.
 import { W, H } from './player.js';
-import { deck } from './deck.js';
+import { deck, page } from './deck.js';
+import { PIECE } from './live.js';
 import { titles } from './thumb.js';
 import { lay, load, seat } from './parts.js';
 const rest = ms => new Promise(r => setTimeout(r, ms)), half = x => Math.max(0, 2 * x - 1);
 
-// src(자료) → { take(몇째 짐)→그림, ready(몇째 짐) 받을 수 있는지, close() }
+// src(자료) → { take(몇째 짐)→그림, html()→HTML 원본(선생님 기기), ready(몇째 짐) 받을 수 있는지, close() }
 export async function weave(id, title, list, src) {
-  const from = lay(list).map(p => p.kind === 'made' ? null : src(p)), all = await Promise.all(list.map((p, i) => p.kind === 'made' ? import(`../lessons/${p.id}/scenes.js`).then(m => m.default) : deck(p.id, p, from[i])));
+  const from = lay(list).map(p => p.kind === 'made' ? null : src(p)), all = await Promise.all(list.map((p, i) => p.kind === 'made' ? import(`../lessons/${p.id}/scenes.js`).then(m => m.default) : p.kind === 'html' ? page(p, from[i], PIECE) : deck(p.id, p, from[i])));
   const parts = lay(list.map((p, i) => ({ ...p, count: all[i].count }))), count = parts.at(-1).from + parts.at(-1).count, text = [], own = []; let stop = false;
   all.forEach((l, i) => { l.text.forEach((t, k) => { text.push(t); own.push([i, k]); }); if (l.credit) { text.push(['cr', l.credit]); own.push([i, -1]); } });
-  const cargo = parts.flatMap((p, i) => Array.from({ length: load(p) }, (_, k) => ({ n: p.from + (p.cut ? 0 : k), get: () => all[i].blob(k), ready: () => !from[i].ready || from[i].ready(k) })));
+  const cargo = parts.flatMap((p, i) => Array.from({ length: load(p) }, (_, k) => ({ n: p.from + (p.cut ? 0 : k), get: () => p.cut ? all[i].bit(k) : all[i].blob(k), ready: () => !from[i].ready || from[i].ready(k) })));
   return {
-    id, title, parts, count, text, credit: '', cargo, lit: n => !!all[seat(parts, n)].light, names: all.flatMap(l => titles(l).slice(0, l.count)),
+    id, title, parts, count, text, credit: '', cargo, doc: i => all[i].doc(), tall: n => (parts[seat(parts, n)].web || {}).h || 0, lit(n) { const i = seat(parts, n), l = all[i]; return l.lit ? l.lit(n - parts[i].from) : !!l.light; }, names: all.flatMap(l => titles(l).slice(0, l.count)),
     dur: parts.flatMap((p, i) => Array.from({ length: p.count }, (_, k) => k ? all[i].dur[k] : .35)),
     // 멀리 건너뛸 때: 만든 장면 안에서는 이어서 움직이고, 나머지는 사이 쪽을 훑지 않고 바로 간다
     far: (a, b) => { const i = seat(parts, Math.round(a)); return Math.abs(a - b) > 1.01 && (i !== seat(parts, b) || !!all[i].deck); },

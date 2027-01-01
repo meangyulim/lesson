@@ -56,8 +56,8 @@ export function deck(id, m, src) {
       };
       const page = (n, a) => {
         const p = pics.get(n), im = p && p.im; g.globalAlpha = a; g.imageSmoothingQuality = 'high'; g.fillStyle = m.light ? '#fff' : '#08090C'; g.fillRect(0, 0, W, H);      // 흰 자료는 옆 여백도 희게 이어서 거기에도 쓸 수 있다
-        if (im) { const s = Math.min(W / im.naturalWidth, H / im.naturalHeight), w = im.naturalWidth * s, h = im.naturalHeight * s; g.drawImage(im, (W - w) / 2, (H - h) / 2, w, h); if (m.light && w < W - 8) { g.fillStyle = '#D9DADD'; g.fillRect((W - w) / 2 - 2, 0, 2, H); g.fillRect((W + w) / 2, 0, 2, H); } }
-        else { need(n); g.fillStyle = '#8E8E93'; g.font = '300 40px Pret, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(`${n + 1}쪽을 불러오는 중입니다`, W / 2, H / 2); }
+        if (im) { const s = m.web ? W / im.naturalWidth : Math.min(W / im.naturalWidth, H / im.naturalHeight), w = im.naturalWidth * s, h = im.naturalHeight * s; g.drawImage(im, (W - w) / 2, m.web ? 0 : (H - h) / 2, w, h); if (m.light && w < W - 8) { g.fillStyle = '#D9DADD'; g.fillRect((W - w) / 2 - 2, 0, 2, H); g.fillRect((W + w) / 2, 0, 2, H); } }
+        else { need(n); g.fillStyle = '#8E8E93'; g.font = '300 40px Pret, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(src.none ? m.title : `${n + 1}쪽을 불러오는 중입니다`, W / 2, H / 2); }
         g.globalAlpha = 1;
       };
       return {
@@ -66,4 +66,12 @@ export function deck(id, m, src) {
       };
     }
   };
+}
+
+/* 넣은 HTML. 쪽마다 찍어 둔 사진을 밑그림으로 쓰고, 진짜 화면은 live.js가 doc()을 받아 그 위에 띄운다.
+   src: 선생님 기기 { take(쪽)→사진, html()→원본 } · 칠판 { take(몇째 조각) }. 칠판에는 사진이 가지 않고 원본이 조각으로 나뉘어 간다 */
+export function page(p, src, size) {
+  const got = new Map(), once = (k, f) => { if (!got.has(k)) got.set(k, f().then(b => { if (!b) got.delete(k); return b; }, e => { got.delete(k); throw e; })); return got.get(k); };
+  const bit = k => src.html ? doc().then(b => b && b.slice(k * size, (k + 1) * size)) : once(k, () => src.take(k)), doc = () => once('all', src.html || (() => Promise.all(Array.from({ length: p.cut }, (_, k) => bit(k))).then(l => l.every(Boolean) ? new Blob(l, { type: 'text/html' }) : null)));
+  return Object.assign(deck(p.id, p, src.html ? { take: src.take, none: true } : { take: async () => null }), { doc, bit, lit: n => (p.tone || '')[n] === '1' });
 }

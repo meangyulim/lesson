@@ -1,34 +1,38 @@
 // 자료 창고. 고른 파일을 쪽 그림으로 바꿔 이 기기에 두고, 원본과 끝난 수업의 필기는 선생님 드라이브에 둔다.
 // 드라이브를 쓰는 일은 맨 앞에서 drive.link()를 부른다. 구글 창은 단추를 누른 그 순간에만 띄울 수 있다.
 import { pocket, pic } from './deck.js';
-import { spot } from './parts.js';
-const paper = () => import('./pages.js'), today = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+import { spot, kindOf } from './parts.js';
+const paper = () => import('./pages.js'), web = () => import('./live.js'), FULL = '이 기기에 남은 자리가 없습니다. 안 쓰는 자료를 지운 뒤 다시 해 주세요.', today = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 const OPEN = '구글 창에서 허용해 주세요', sign = ink => { let h = 7; for (const s of ink.map(s => s.i).sort()) for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return ink.length + '.' + (h >>> 0).toString(36); };
 const fault = say => Object.assign(new Error(say), { say });
 
 // find(수업): 필기 PDF를 만들 때 쓸 수업 · pick(): 구글의 파일 고르는 창. 아직 켜지 않았으면 없다
 export function openStock({ store, uid, sh, drive, find, why, pick }) {
   const here = pocket(uid), say = e => e && e.say || why(e), link = () => drive.link().then(() => drive.root()).then(id => id === sh.tied || sh.linked(id));      // 폴더까지 만들어 봐야 권한을 제대로 받았는지 안다
-  const pictures = async (id, pdf, split, big, on, ask) => { const m = await paper(); return m.draw({ doc: pdf.doc, list: m.order(pdf.tall, split), big, put: (n, b) => here.put(id, n, b).catch(() => { throw fault('이 기기에 남은 자리가 없습니다. 안 쓰는 자료를 지운 뒤 다시 해 주세요.'); }), on: (n, all) => on(`${n} / ${all}쪽`, n / all), ask }); };
+  const keep = (id, n, b) => here.put(id, n, b).catch(() => { throw fault(FULL); }), own = l => here.get(l.id, l.kind === 'html' ? 'html' : 'src');      // own: 이 기기에 있는 원본. HTML은 띄울 때도 원본을 쓰니 늘 둔다
+  const shots = async (id, file, name, seen, on, ask) => { await keep(id, 'html', file); return (await web()).shoot(file, { seen, name, put: (n, b) => keep(id, n, b), on: (n, all) => on(`${n} / ${all}쪽 사진을 찍는 중입니다`, n / all), ask }); };
+  const pictures = async (id, pdf, split, big, on, ask) => { const m = await paper(); return m.draw({ doc: pdf.doc, list: m.order(pdf.tall, split), big, put: (n, b) => keep(id, n, b), on: (n, all) => on(`${n} / ${all}쪽`, n / all), ask }); };
   const print = (kind, id, title) => kind === 'ppt' ? drive.toPdf(id, title) : kind === 'slide' ? drive.print(id) : drive.get(id);      // 드라이브에 있는 것을 PDF로 받는다
   const line = [], jobs = new Map(); let busy = false, hot = null;
   const self = {
     drive, here, say, link, pick, jobs, tell() {},
-    /* 고른 파일을 한 번 열어 본다 → { file, name, kind, pages 쪽 수, tall 세로 쪽 수, face 첫 쪽 그림 }. 여러 개를 한꺼번에 고를 수 있어 본 뒤에는 바로 닫는다 */
+    /* 고른 파일을 한 번 열어 본다 → { file, name, kind, pages 쪽 수, tall 세로 쪽 수, face 첫 쪽 그림, near 옆에 있어야 하는 파일들(HTML) }. 여러 개를 한꺼번에 고를 수 있어 본 뒤에는 바로 닫는다 */
     async read(file, more = {}) {
-      const m = await paper(), r = { file, name: file.name, kind: m.kind(file), pages: 0, tall: 0, ...more }, body = more.body || (r.kind === 'pdf' ? file : null);
+      const r = { file, name: file.name, kind: kindOf(file), pages: 0, tall: 0, ...more };
+      if (r.kind === 'html') { const w = await web(), b = more.body || file, seen = await w.look(b), im = await createImageBitmap(seen.face || new ImageData(16, 9)), c = document.createElement('canvas'); c.width = 320; c.height = 180; c.getContext('2d').drawImage(im, 0, 0, im.width, Math.min(im.height, im.width * 9 / 16), 0, 0, 320, 180); return { ...r, file: b === file ? file : new File([b], file.name, { type: 'text/html' }), body: undefined, pages: seen.count, seen, face: c, near: w.nearby(await w.words(b)) }; }
+      const m = await paper(), body = more.body || (r.kind === 'pdf' ? file : null);
       if (body) { const pdf = await m.readPdf(body); try { r.pages = pdf.tall.length; r.tall = pdf.tall.filter(Boolean).length; r.face = await m.leaf(pdf.doc, 1, 320); } finally { pdf.doc.destroy(); } }
       return r;
     },
     /* 구글 창에서 고른 파일 읽기. 고른 파일만 열 수 있게 된다 */
     async fetch(id, on) {
-      on('드라이브에서 받는 중입니다', .2); const f = await drive.info(id), show = ['pdf', 'ppt', 'slide'].includes(f.kind); if (f.kind === 'dir') throw fault('폴더는 고를 수 없습니다. 폴더를 열고 안에 있는 파일을 모두 골라 주세요.');
+      on('드라이브에서 받는 중입니다', .2); const f = await drive.info(id), show = ['pdf', 'ppt', 'slide', 'html'].includes(f.kind); if (f.kind === 'dir') throw fault('폴더는 고를 수 없습니다. 폴더를 열고 안에 있는 파일을 모두 골라 주세요.');
       if (f.kind === 'ppt') on('PDF로 바꾸는 중입니다', .5); const body = show ? await print(f.kind, id, f.name) : null;
       return self.read({ name: f.name, type: '', size: f.size }, { kind: show ? f.kind : 'file', from: id, ...(body ? { body } : {}) });
     },
 
     /* 자료 하나 넣기. to: { set 수업, role 자리, at 순서 } · safe: 원본을 드라이브에 둔다(PPT는 드라이브가 있어야 바꿀 수 있다) · from: 이미 선생님 드라이브에 있던 파일. 그만두면 null */
-    async add({ file, kind, body, title, split, safe, from, to }, on, ask) {
+    async add({ file, kind, body, seen, title, split, safe, from, to }, on, ask) {
       const id = (kind === 'file' ? 'file-' : 'deck-') + Math.random().toString(36).slice(2, 12), cloud = safe || from || kind === 'ppt', wait = cloud ? link() : null; let src = from || null, up = null, lost = '', pdf = null;
       const undo = async () => { await Promise.allSettled([up, here.drop(id)]); sh.dropDeck(id).catch(() => {}); if (src && src !== from) drive.drop(src).catch(() => {}); };      // 선생님이 원래 두었던 파일은 건드리지 않는다
       const put = () => drive.put(file, file.name, id, sh.set(to.set)).then(v => { src = v; });
@@ -37,10 +41,10 @@ export function openStock({ store, uid, sh, drive, find, why, pick }) {
         if (wait) { on(drive.on ? '' : OPEN, 0); try { await wait; } catch (e) { if (kind === 'ppt' && !body) throw e; lost = from ? '' : say(e); } }
         if (kind === 'ppt' && !body) { on('드라이브에 올리는 중입니다', .1); await put(); if (!ask()) { on('PDF로 바꾸는 중입니다', .3); body = await drive.toPdf(src, title); } }
         else if (cloud && !lost && !from) up = put().catch(e => { lost = say(e); });
-        let made = null; if (!ask()) { if (kind === 'file') made = { count: 0, size: file.size }; else { pdf = await (await paper()).readPdf(body || file); made = await pictures(id, pdf, split && to.role === 'board', to.role !== 'board', on, ask); } }
+        let made = null; if (!ask()) { if (kind === 'file') made = { count: 0, size: file.size }; else if (kind === 'html') made = await shots(id, file, title, seen, on, ask); else { pdf = await (await paper()).readPdf(body || file); made = await pictures(id, pdf, split && to.role === 'board', to.role !== 'board', on, ask); } }
         if (!made) { await undo(); return null; }
         if (up) { on('드라이브에 보관하는 중입니다', 1); await up; }
-        if (!src) await here.put(id, 'src', file);            // 원본은 드라이브에 갈 때까지 이 기기에 둔다
+        if (!src && kind !== 'html') await here.put(id, 'src', file);            // 원본은 드라이브에 갈 때까지 이 기기에 둔다
         await sh.setDeck(id, { title, ...to, ...made, kind, name: file.name, t: store.now(), ...(src ? { file: src } : {}), ...(from ? { mine: true } : {}) });
         if (src && !from) drive.home(sh.set(to.set)).then(v => sh.setDir(to.set, v)).catch(() => {});
         if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
@@ -51,6 +55,10 @@ export function openStock({ store, uid, sh, drive, find, why, pick }) {
     async bring(l, room, on, ask) {
       const wait = room ? null : link(), { id, box, from, ...tag } = l; let pdf = null;
       try {
+        if (l.kind === 'html') {
+          if (!room) { on(drive.on ? '' : OPEN, 0); await wait; on('드라이브에서 받는 중입니다', .05); } const b = room ? new Blob(await Promise.all(Array.from({ length: l.cut }, (_, k) => pic(store, room, box + k))), { type: 'text/html' }) : await drive.get(l.file), made = await shots(id, b, l.title, null, on, ask);
+          if (!made) { await here.drop(id); return null; } if (!room) { const { live, ...rest } = tag; await sh.setDeck(id, { ...rest, ...made }); } return { id };
+        }
         if (room) { for (let n = 0; n < l.count; n++) { if (ask()) { await here.drop(id); return null; } await here.put(id, n, await pic(store, room, box + n)); on(`${n + 1} / ${l.count}쪽`, (n + 1) / l.count); } return { id }; }
         on(drive.on ? '' : OPEN, 0); await wait; on('드라이브에서 받는 중입니다', .05); pdf = await (await paper()).readPdf(await print(l.kind, l.file, l.title));
         const made = await pictures(id, pdf, !!l.names, l.role !== 'board', on, ask); if (!made) { await here.drop(id); return null; }
@@ -60,11 +68,11 @@ export function openStock({ store, uid, sh, drive, find, why, pick }) {
     },
     /* 이 기기에만 있던 원본을 드라이브로 */
     async safe(l, on) {
-      const wait = link(), set = l.set || l.id; on(drive.on ? '' : OPEN, 0); await wait; const b = await here.get(l.id, 'src'); if (!b) throw fault('이 기기에 원본이 없습니다. 자료를 넣은 기기에서 눌러 주세요.');
+      const wait = link(), set = l.set || l.id; on(drive.on ? '' : OPEN, 0); await wait; const b = await own(l); if (!b) throw fault('이 기기에 원본이 없습니다. 자료를 넣은 기기에서 눌러 주세요.');
       on('드라이브에 보관하는 중입니다', .5); await sh.patch(l.id, { file: await drive.put(b, l.name || l.title + '.pdf', l.id, sh.set(set)) }); await here.cut(l.id, 'src'); drive.home(sh.set(set)).then(v => sh.setDir(set, v)).catch(() => {}); return { id: l.id };
     },
     /* 원본 파일 그대로. 드라이브에 있으면 link()를 먼저 불러 둔다 */
-    orig: async l => await here.get(l.id, 'src') || (l.file ? drive.get(l.file) : Promise.reject(fault('이 기기에 원본이 없습니다. 자료를 넣은 기기에서 받아 주세요.'))),
+    own, orig: async l => await own(l) || (l.file ? drive.get(l.file) : Promise.reject(fault('이 기기에 원본이 없습니다. 자료를 넣은 기기에서 받아 주세요.'))),
     async remove(id) { await sh.dropDeck(id); await here.drop(id).catch(() => {}); },      // 드라이브의 원본은 선생님 것이라 건드리지 않는다
     async removeSet(s) { await sh.dropSet(s); for (const x of s.items) await here.drop(x.id).catch(() => {}); },
     async clean({ decks, parts }, have) {                    // 다른 기기에서 지운 자료와, 넣다 만 지 한 시간 넘은 자료를 이 기기에서 치운다
@@ -75,7 +83,7 @@ export function openStock({ store, uid, sh, drive, find, why, pick }) {
     async face(id) {
       const old = await here.get(id, 't'); if (old) return old; const b = await here.get(id, 0); if (!b) return null;
       const im = new Image(), u = im.src = URL.createObjectURL(b), cv = document.createElement('canvas');
-      try { await im.decode(); const k = Math.min(1, 640 / im.naturalWidth, 480 / im.naturalHeight); cv.width = im.naturalWidth * k; cv.height = im.naturalHeight * k; const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, cv.width, cv.height); const t = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', .86)); await here.put(id, 't', t).catch(() => {}); return t; }
+      try { await im.decode(); const k = Math.min(1, 640 / im.naturalWidth); cv.width = im.naturalWidth * k; cv.height = Math.min(480, im.naturalHeight * k); const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, im.naturalWidth * k, im.naturalHeight * k); const t = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', .86)); await here.put(id, 't', t).catch(() => {}); return t; }
       finally { URL.revokeObjectURL(u); cv.width = cv.height = 1; }
     },
 

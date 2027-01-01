@@ -58,7 +58,7 @@ export function openDrive({ ask, http = (...a) => fetch(...a), box = sessionStor
   const into = async (where, blob, meta) => { for (let i = 0; ; i++) try { return await send(blob, { ...meta, parents: [await where()] }); } catch (e) { if (i || !is(e, 'gone')) throw e; dirs.clear(); } };
   const get = async id => (await call(`drive/v3/files/${id}?alt=media`)).blob(), print = async id => (await call(`drive/v3/files/${id}/export?mimeType=application/pdf`)).blob();
   const use = (v, sec = 3600) => { key = { v, until: now() + sec * 1000 - 200000 }; box.setItem(KEY, JSON.stringify(key)); };
-  const neat = f => ({ id: f.id, name: f.name, kind: f.mimeType === DIR ? 'dir' : f.mimeType === SLIDES ? 'slide' : f.mimeType === 'application/pdf' ? 'pdf' : /powerpoint|presentationml/.test(f.mimeType) ? 'ppt' : 'etc', t: Date.parse(f.modifiedTime) || 0, size: +f.size || 0, tag: (f.appProperties || {}).lesson || '', deck: (f.appProperties || {}).deck || '' });
+  const neat = f => ({ id: f.id, name: f.name, kind: f.mimeType === DIR ? 'dir' : f.mimeType === SLIDES ? 'slide' : f.mimeType === 'application/pdf' ? 'pdf' : /html/.test(f.mimeType) ? 'html' : /powerpoint|presentationml/.test(f.mimeType) ? 'ppt' : 'etc', t: Date.parse(f.modifiedTime) || 0, size: +f.size || 0, tag: (f.appProperties || {}).lesson || '', deck: (f.appProperties || {}).deck || '' });
 
   return {
     get on() { return on(); }, forget, root, home, get, use,

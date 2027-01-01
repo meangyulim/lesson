@@ -8,7 +8,8 @@ export class Player {
   constructor(stage) {
     this.stage = stage; this.cv = document.createElement('canvas'); this.g = this.cv.getContext('2d'); stage.append(this.cv);
     this.words = document.createElement('div'); stage.append(this.words);
-    this.u = this.go = 0; this.lesson = null; this.fps = null; this.pad = { top: 0, bottom: 0 }; this.after = () => {}; this.size = () => {};
+    this.u = this.go = 0; this.lesson = null; this.fps = null; this.pad = { top: 0, bottom: 0 }; this.after = this.over = this.size = () => {};      // over: 장면 위에 띄우는 것(live.js)
+   
     this.zoom = { k: 1, x: 0, y: 0 }; this.still = () => false; this.stale = true; this.drawn = 0; this.idle = 0; this.fine = 1.5;      // still: 쓰는 동안에는 멈춘 배경을 다시 그리지 않아 펜이 빨라진다
     let prev = 0, clock = 0, frames = 0, spent = 0;
     const tick = t => {
@@ -24,7 +25,7 @@ export class Player {
         } else frames = spent = 0;
         if (move || this.stale || (!this.still() && t - this.drawn >= this.idle && (!this.view.fresh || this.view.fresh()))) { this.view.draw(this.u, clock); this.stale = false; this.drawn = t; }      // idle: 멈춘 장면은 띄엄띄엄 그려 힘을 아낀다
         this.els.forEach((d, k) => { d.style.opacity = this.lesson.show(k, this.u); });
-        const near = Math.round(this.u); this.after(near, 1 - clamp((Math.abs(this.u - near) - .01) / .11, 0, 1));
+        this.over(this.u, this.go); const near = Math.round(this.u); this.after(near, 1 - clamp((Math.abs(this.u - near) - .01) / .11, 0, 1));
       }
       requestAnimationFrame(tick);
     };

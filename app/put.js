@@ -1,9 +1,10 @@
 // 수업 만들기와 파일 넣기. 고른 파일을 한 표에 늘어놓고 이름과 자리를 정한 뒤 하나씩 넣는다.
 import { esc } from './pair.js';
 import { icon } from './icons.js';
+import { kindOf } from './parts.js';
 const art = n => `<img src="app/art/${n}.webp" alt="">`, SAFE = 'lesson:safe', MANY = 30, WIDE = 1000;      // 한 번에 30개, 수업 하나에 1000쪽까지(칠판에 보내는 번호가 세 자리다)
 export const ROLES = { board: '칠판', me: '나만', pupil: '학생' };
-export const sort = (kind, name = '') => ({ made: '예시 장면', pdf: 'PDF', ppt: 'PPT', slide: '구글 슬라이드' })[kind] || (/\.hwpx?$/i.test(name) ? '한글 파일' : `${(name.match(/\.(\w{1,5})$/) || [, ''])[1].toUpperCase()} 파일`.trim());
+export const sort = (kind, name = '') => ({ made: '예시 장면', pdf: 'PDF', ppt: 'PPT', slide: '구글 슬라이드', html: 'HTML' })[kind] || (/\.hwpx?$/i.test(name) ? '한글 파일' : `${(name.match(/\.(\w{1,5})$/) || [, ''])[1].toUpperCase()} 파일`.trim());
 
 /* 파일 이름에서 짐작하는 것들 */
 export const tidy = s => s.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();      // 「06_성단과 C-M도」 → 「06 성단과 C-M도」
@@ -27,7 +28,7 @@ const chosen = l => { const files = [...l].filter(f => !junk(f.name) && !(f.webk
 export function adder({ sh, stock, draw, leave, subjects }) {
   let up = null, box = null;
   const title = r => r.title ?? brief(stem(r.name), { title: up.name, subject: up.subject }).slice(0, 60);
-  const note = r => r.bad ? `<span class="bad">${esc(r.bad)}</span>` : r.wait ? '읽고 있습니다' : `${sort(r.kind, r.name)}${r.pages ? `, ${r.pages}쪽` : ''}${r.kind === 'ppt' && !r.body ? '. 구글이 PDF로 바꿉니다. 클릭 애니메이션은 빠집니다' : r.kind === 'file' ? ', 보관과 내려받기만 됩니다' : ''}`;
+  const note = r => r.bad ? `<span class="bad">${esc(r.bad)}</span>` : r.wait ? '읽고 있습니다' : `${sort(r.kind, r.name)}${r.pages ? `, ${r.pages}쪽` : ''}${r.kind === 'ppt' && !r.body ? '. 구글이 PDF로 바꿉니다. 클릭 애니메이션은 빠집니다' : r.kind === 'file' ? ', 보관과 내려받기만 됩니다' : ''}${r.near && r.near.length ? `<span class="bad">. 옆에 있는 파일(${esc(r.near.slice(0, 2).join(', '))}${r.near.length > 2 ? ` 등 ${r.near.length}개` : ''})을 불러 쓰는 HTML입니다. 한 파일로 합친 HTML이라야 제대로 보입니다</span>` : ''}`;
   const spots = r => (r.kind === 'file' ? ['me', 'pupil'] : Object.keys(ROLES)).map(k => `<button type="button" class="hue ${r.role === k ? 'on' : ''}" data-role="${k}" aria-pressed="${r.role === k}">${ROLES[k]}</button>`).join('');
   const row = (r, i) => `<li class="put" data-i="${i}"><span class="face"></span><div class="what"><input data-nm="${i}" maxlength="60" autocomplete="off" value="${esc(title(r))}" aria-label="자료 이름"><small>${note(r)}</small></div><div class="role" role="group" aria-label="놓을 자리">${r.bad ? '' : spots(r)}</div><button type="button" class="dots" data-a="drop1" aria-label="빼기">${icon('x', 20)}</button></li>`;
   const face = (r, e) => { const f = e.querySelector('.face'); f.innerHTML = ''; if (r.face) f.append(r.face); else f.innerHTML = art('paper'); f.classList.toggle('none', !r.face); };
@@ -42,7 +43,7 @@ export function adder({ sh, stock, draw, leave, subjects }) {
   const list = () => `<header class="top"><h2>${up.edit ? '이름과 과목 바꾸기' : up.set ? `${esc(up.set.title)}에 파일 넣기` : '새 수업'}</h2></header><form id="send">
     ${up.set && !up.edit ? '' : `<label class="fld"><span>이름</span><input id="nm" maxlength="60" autocomplete="off" value="${esc(up.name)}" placeholder="예: 06 성단과 C-M도"></label>
       <div class="fld"><span>과목</span><div class="subj">${subjects().map(s => `<button type="button" data-sj="${esc(s)}" class="hue ${!up.other && s === up.subject ? 'on' : ''}">${esc(s)}</button>`).join('')}<button type="button" data-a="other" class="hue ${up.other ? 'on' : ''}">${subjects().length ? '다른 과목' : '과목 적기'}</button>${up.other ? `<input id="sj" maxlength="20" autocomplete="off" value="${esc(up.subject)}" placeholder="과목 이름" aria-label="과목 이름">` : ''}</div></div>`}
-    ${up.edit ? '' : `<div class="fld"><span>파일</span><div>${up.rows.length ? `<ul class="puts">${up.rows.map(row).join('')}</ul>` : up.set ? '' : '<p class="info">PPT, PDF, 한글 파일을 한꺼번에 고를 수 있습니다. 나중에 넣어도 됩니다.</p>'}<div class="acts">${pickers()}</div>${up.say ? `<p class="bad">${esc(up.say)}</p>` : ''}</div></div><div id="opts">${opts()}</div>`}
+    ${up.edit ? '' : `<div class="fld"><span>파일</span><div>${up.rows.length ? `<ul class="puts">${up.rows.map(row).join('')}</ul>` : up.set ? '' : '<p class="info">HTML, PPT, PDF, 한글 파일을 한꺼번에 고를 수 있습니다. 나중에 넣어도 됩니다.</p>'}<div class="acts">${pickers()}</div>${up.say ? `<p class="bad">${esc(up.say)}</p>` : ''}</div></div><div id="opts">${opts()}</div>`}
     ${up.bad ? `<p class="bad">${esc(up.bad)}</p>` : ''}<div class="acts" id="go">${acts()}</div></form>`;
   const wait = () => `<div class="intro">${art('chalk-carry')}<div><h2>내 드라이브에서 가져오기</h2><p>${up.got ? '파일을 골랐습니다. 한 번 더 누르면 가져옵니다.' : '새로 열린 구글 창에서 파일을 골라 주세요. 폴더를 열고 여러 개를 한꺼번에 고를 수 있습니다. 고른 파일만 이음판이 읽을 수 있습니다.'}</p><div class="acts">${up.got ? '<button data-a="got" class="main">가져오기</button>' : ''}<button data-a="quit" class="wax">그만두기</button></div></div></div>`;
   const work = () => `<div class="haul"><h2>${esc(up.title)}</h2><p id="far">${esc(up.say || '준비하고 있습니다')}</p><div class="road"><i style="width:${up.far * 100}%"></i><span style="left:${up.far * 100}%">${art('chalk-carry')}</span></div><p>끝날 때까지 이 화면을 켜 두세요.</p><div class="acts"><button class="wax" data-a="quit">그만두기</button></div></div>`;
@@ -56,7 +57,7 @@ export function adder({ sh, stock, draw, leave, subjects }) {
     const room = MANY - my.rows.length; my.say = rows.length > room ? `한 번에 ${MANY}개까지 넣을 수 있습니다. 나머지는 넣은 뒤에 더해 주세요.` : ''; rows = rows.slice(0, room).map(({ get, ...r }) => [Object.assign(r, { wait: true, title: null, pages: 0, tall: 0 }), get]); my.rows.push(...rows.map(x => x[0])); draw();
     for (const [r, get] of rows) { if (up !== my) return; if (!my.rows.includes(r)) continue; try { const { role, set } = r; Object.assign(r, await get()); r.role = set && !(r.kind === 'file' && role === 'board') ? role : guess(r.name, r.kind); } catch (e) { console.warn('[읽기]', e); r.bad = e.say || stock.say(e); } r.wait = false; if (up === my) fix(r); }
   };
-  const local = l => l.map(f => { const kind = /\.pptx?$/i.test(f.name) ? 'ppt' : /\.pdf$/i.test(f.name) || f.type === 'application/pdf' ? 'pdf' : 'file'; return { file: f, name: f.name, kind, role: guess(f.name, kind), get: () => stock.read(f) }; });
+  const local = l => l.map(f => { const kind = kindOf(f); return { file: f, name: f.name, kind, role: guess(f.name, kind), get: () => stock.read(f) }; });
   const remote = ids => ids.map(id => ({ name: '드라이브 파일', kind: 'pdf', role: 'board', get: () => stock.fetch(id, () => {}) }));
 
   // 오래 걸리는 일. tasks: [(알림, 그만두는지) → 약속]. 하나가 안 되어도 나머지는 한다 → { bad: [[이름, 까닭]], lost, stop }

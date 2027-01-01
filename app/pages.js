@@ -3,8 +3,6 @@ const at = f => new URL('./pdf/' + f, import.meta.url).href;
 export const LIMIT = 200;
 const fault = (code, say) => Object.assign(new Error(say), { code, say });
 
-// pdf·ppt는 쪽 그림으로 바꿔 띄울 수 있다. 나머지(한글 등)는 file: 보관했다가 내려받기만 한다
-export const kind = f => /\.pptx?$/i.test(f.name) ? 'ppt' : /\.pdf$/i.test(f.name) || f.type === 'application/pdf' ? 'pdf' : 'file';
 export async function readPdf(blob) {
   const P = await import(at('pdf.min.mjs')); P.GlobalWorkerOptions.workerSrc = at('pdf.worker.min.mjs');
   let doc; try { doc = await P.getDocument({ data: await blob.arrayBuffer(), cMapUrl: at('cmaps/'), cMapPacked: true, isEvalSupported: false }).promise; }

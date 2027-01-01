@@ -12,6 +12,9 @@ svg{display:block;flex:none}.gap{flex:1}
 /* ───── 장면: 우주 몰입. 언제나 1920×1080으로 그리고 화면에 맞게 줄인다 ───── */
 #stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;color:#fff}
 #stage canvas{position:absolute;left:0;top:0;width:1920px;height:1080px}
+#stage .live{position:absolute;left:0;top:0;border:0;transform-origin:0 0;pointer-events:none;background:#fff;color-scheme:light;opacity:0}      /* 넣은 HTML(live.js). 손은 글씨 판이 받아 전한다 */
+#studio{position:fixed;left:0;bottom:0;width:160px;height:90px;overflow:hidden;opacity:.004;pointer-events:none;z-index:99}      /* 넣은 HTML의 사진을 찍는 곳. 다른 것에 가려지면 크롬이 움직임을 쉬게 하므로, 거의 투명하게 맨 위에 둔다 */
+#studio .live{position:absolute;left:0;top:0;border:0;background:#fff;transform:scale(.083);transform-origin:0 0}
 .inkc{pointer-events:none}.pad .inkc:last-of-type,.board.can .inkc:last-of-type{pointer-events:auto;touch-action:none}
 .x{position:absolute;opacity:0;pointer-events:none}
 .x h1{font-weight:200;letter-spacing:-.045em;line-height:1.15;font-size:104px}

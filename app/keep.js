@@ -2,7 +2,7 @@
 import { W, H } from './player.js';
 import { traceAll } from './ink.js';
 
-// 그림만 든 PDF. 한 쪽은 960×540pt. pages: [{ w, h, d: jpeg }]
+// 그림만 든 PDF. 한 쪽은 폭 960pt이고 높이는 그림을 따른다. pages: [{ w, h, d: jpeg }]
 export function pdf(pages, title) {
   const enc = new TextEncoder(), out = [], at = []; let size = 0;
   const put = x => { const b = typeof x === 'string' ? enc.encode(x) : x; out.push(b); size += b.length; }, obj = (n, ...a) => { at[n] = size; put(`${n} 0 obj\n`); a.forEach(put); put('\nendobj\n'); };
@@ -10,8 +10,8 @@ export function pdf(pages, title) {
   obj(1, '<</Type/Catalog/Pages 2 0 R>>'); obj(2, `<</Type/Pages/Count ${pages.length}/Kids[${pages.map((_, i) => `${4 + i * 3} 0 R`).join(' ')}]>>`);
   obj(3, `<</Title<FEFF${[...Array(title.length)].map((_, i) => title.charCodeAt(i).toString(16).padStart(4, '0')).join('')}>>>`);
   pages.forEach((p, i) => {
-    const n = 4 + i * 3, c = 'q 960 0 0 540 0 0 cm /I Do Q';
-    obj(n, `<</Type/Page/Parent 2 0 R/MediaBox[0 0 960 540]/Resources<</XObject<</I ${n + 2} 0 R>>>>/Contents ${n + 1} 0 R>>`); obj(n + 1, `<</Length ${c.length}>>stream\n${c}\nendstream`);
+    const n = 4 + i * 3, y = Math.round(960 * p.h / p.w), c = `q 960 0 0 ${y} 0 0 cm /I Do Q`;
+    obj(n, `<</Type/Page/Parent 2 0 R/MediaBox[0 0 960 ${y}]/Resources<</XObject<</I ${n + 2} 0 R>>>>/Contents ${n + 1} 0 R>>`); obj(n + 1, `<</Length ${c.length}>>stream\n${c}\nendstream`);
     obj(n + 2, `<</Type/XObject/Subtype/Image/Width ${p.w}/Height ${p.h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${p.d.length}>>stream\n`, p.d, '\nendstream');
   });
   const start = size; put(`xref\n0 ${at.length}\n0000000000 65535 f \n${at.slice(1).map(a => String(a).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<</Size ${at.length}/Root 1 0 R/Info 3 0 R>>\nstartxref\n${start}\n%%EOF\n`);
@@ -40,8 +40,9 @@ export async function book(l, ink, on = () => {}) {
   const g = cv.getContext('2d'); try {
     const v = await l.create(g, true), say = words(l); await v.ready;
     for (const n of at) {
-      if (v.need) await v.need(n); g.setTransform(1, 0, 0, 1, 0, 0); v.draw(n, 0); say(g, n); traceAll(g, ink.filter(s => s.s === n));
-      const b = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', .88)); out.push({ w: W, h: H, d: new Uint8Array(await b.arrayBuffer()) }); on(out.length, at.length);
+      if (v.need) await v.need(n); const h = Math.min(8000, Math.max(H, l.tall ? l.tall(n) : 0)); if (cv.height !== h) cv.height = h;      // 길게 이어지는 HTML은 쪽도 길다
+      g.setTransform(1, 0, 0, 1, 0, 0); v.draw(n, 0); say(g, n); traceAll(g, ink.filter(s => s.s === n));
+      const b = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', .88)); out.push({ w: W, h, d: new Uint8Array(await b.arrayBuffer()) }); on(out.length, at.length);
     }
   } finally { cv.width = cv.height = 1; }
   return new Blob(pdf(out, l.title), { type: 'application/pdf' });

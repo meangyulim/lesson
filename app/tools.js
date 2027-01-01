@@ -2,7 +2,7 @@
 import { icon } from './icons.js';
 import { toInt, toHex, trace, LASER } from './ink.js';
 import { code, taper, clamp } from './stroke.js';
-const NAME = { pen: '펜', mark: '형광펜', rub: '지우개', sel: '올가미', dot: '레이저' }, KEY = 'lesson:tools2';
+const NAME = { hand: '손', pen: '펜', mark: '형광펜', rub: '지우개', sel: '올가미', dot: '레이저' }, KEY = 'lesson:tools2';
 const FIRST = () => ({
   kind: 'pen', finger: true, zoom: true,
   pen: { type: 1, c: 0, cs: ['#FFFFFF', '#FFD84D', '#5BC8FF', '#FF7AA8', '#6FE39A', '#FF9447'].map(toInt), w: 1, ws: [3.5, 6, 10], feel: 65, smooth: 25, tip: 45, dash: false, snap: true },
@@ -43,7 +43,7 @@ export function toolbar(box, pop, ink, tool) {
     if (look !== made) {
       made = look; const ink1 = k === 'pen' || k === 'mark' ? v.cs.map((c, i) => `<button class="ink cray" data-c="${i}" style="--c:${toHex(c)}" aria-label="색 ${i + 1} ${toHex(c)}"><i></i></button>`).join('') + '<hr>' : '';
       const sizes = v.ws ? v.ws.map((w, i) => `<button class="wide hue" data-w="${i}" aria-label="굵기 ${px(w)}픽셀">${k === 'rub' ? `<span class="hoop" style="width:${clamp(w * .2, 7, 24)}px;height:${clamp(w * .2, 7, 24)}px"></span>` : wave(k === 'mark' ? clamp(w * .16, 2.500, 11) : clamp(w * .55, 1.500, 11))}<b>${px(w)}</b></button>`).join('') : '';
-      mid.innerHTML = ink1 + sizes + (k === 'rub' ? `<hr><button class="word wax" data-a="part">${v.part ? '닿은 곳만' : '획 통째로'}</button>` : k === 'sel' ? (ink.clip ? '<button class="word wax" data-a="paste">여기에 붙여넣기</button>' : '<span class="say">글씨를 둘러싸서 고르세요</span>')
+      mid.innerHTML = ink1 + sizes + (k === 'rub' ? `<hr><button class="word wax" data-a="part">${v.part ? '닿은 곳만' : '획 통째로'}</button>` : k === 'hand' ? '<span class="say">펜과 마우스로도 화면을 만집니다</span>' : k === 'sel' ? (ink.clip ? '<button class="word wax" data-a="paste">여기에 붙여넣기</button>' : '<span class="say">글씨를 둘러싸서 고르세요</span>')
         : k === 'dot' ? `<button class="word hue" data-m="0">점</button><button class="word hue" data-m="1">자취</button><hr>${LASER.map((c, i) => `<button class="ink" data-l="${i}" style="--c:${c}" aria-label="레이저 색 ${i + 1}"><i></i></button>`).join('')}` : '');
     }
     mid.querySelectorAll('button').forEach(b => { const { c, w, m, l } = b.dataset; b.classList.toggle('on', c ? +c === v.c : w ? +w === v.w : m ? +m === v.m : l ? +l === v.c : false); });
@@ -83,6 +83,8 @@ export function toolbar(box, pop, ink, tool) {
     else if (p) { if (tool.kind === 'pen') t.type = +p; else t.part = p === '0'; set(); open('tool'); } else if (x) { paint(x); open('color'); } else if (a === 'wipe') { ink.wipe(); shut(); }
   });
   addEventListener('pointerdown', e => { if (!pop.hidden && !pop.contains(e.target) && !box.contains(e.target)) shut(); }, true);
+  // 넣은 HTML이 떠 있을 때만 「손」이 나온다. 펜 없이 마우스로 쓰는 컴퓨터에서는 처음부터 손을 쥐여 준다
+  draw.web = on => { if (box.classList.contains('web') === on) return; box.classList.toggle('web', on); if (on && !ink.stat.pen && matchMedia('(pointer: fine)').matches) use('hand'); else if (!on && tool.kind === 'hand') use(last); draw(); };
   draw(); return draw;
 }
 

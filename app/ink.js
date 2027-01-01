@@ -47,14 +47,15 @@ export class Ink {
     this.beam = { on: false, to: null, head: null, tail: [], m: 0, c: 0 };      // 레이저. 화면에 하나뿐이다
     this.gd = this.done.getContext('2d'); this.gl = this.live.getContext('2d');
     this.shown = -1; this.dirty = this.liveDirty = true; this.area = null; this.cur = null; this.guess = []; this.far = []; this.ghost = new Map(); this.head = new Map();
-    this.sel = null; this.loop = null; this.rubber = null;
+    this.sel = null; this.loop = null; this.rubber = null; this.roll = this.rolled = 0;      // roll: 길게 미는 HTML에서 내려온 만큼. 글씨의 자리는 화면이 아니라 내용에서 잰다
     book.on = (add, gone) => {
-      if (add && !gone && add.k !== 1 && add.s === this.shown && !this.dirty && !this.area) trace(this.gd, add);      // 새 획은 덧그리면 된다
+      if (add && !gone && add.k !== 1 && add.s === this.shown && !this.dirty && !this.area) this.down(this.gd, () => trace(this.gd, add));      // 새 획은 덧그리면 된다
       else if (!add && !gone) this.dirty = true;
       else for (const s of [add, gone]) if (s && s.s === this.shown) this.touch(known(s).box);
       this.liveDirty = true;
     };
   }
+  down(g, f) { g.save(); g.translate(0, -this.roll); f(); g.restore(); }
   touch(b) { const a = this.area; this.area = a ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])] : [...b]; }
   size(k) { this.k = k; for (const c of [this.done, this.live]) { c.width = Math.round(W * k); c.height = Math.round(H * k); c.getContext('2d').setTransform(k, 0, 0, k, 0, 0); } this.dirty = this.liveDirty = true; }
   // 레이저. p = [x, y, 모양(0 점, 1 자취), 색]. 내 화면에서는 펜 끝에 바로 붙고, 칠판에서는 띄엄띄엄 오는 자리를 부드럽게 잇는다.
@@ -76,11 +77,11 @@ export class Ink {
   }
   draw(scene, alpha) {
     this.done.style.opacity = this.live.style.opacity = alpha;
-    const hidden = this.sel && this.sel.m ? new Set(this.sel.list.map(s => s.i)) : null, g = this.gd;
-    if (this.dirty || this.shown !== scene) { g.clearRect(0, 0, W, H); traceAll(g, this.book.at(scene).filter(s => !hidden || !hidden.has(s.i))); this.shown = scene; this.dirty = false; this.area = null; this.liveDirty = true; }
+    const hidden = this.sel && this.sel.m ? new Set(this.sel.list.map(s => s.i)) : null, g = this.gd; if (this.rolled !== this.roll) { this.rolled = this.roll; this.dirty = this.liveDirty = true; }
+    if (this.dirty || this.shown !== scene) { g.clearRect(0, 0, W, H); this.down(g, () => traceAll(g, this.book.at(scene).filter(s => !hidden || !hidden.has(s.i)))); this.shown = scene; this.dirty = false; this.area = null; this.liveDirty = true; }
     else if (this.area) {                                    // 바뀐 자리만 다시 그린다
       const [a, b, c, d] = this.area; this.area = null;
-      g.save(); g.beginPath(); g.rect(a, b, c - a, d - b); g.clip(); g.clearRect(a, b, c - a, d - b);
+      g.save(); g.translate(0, -this.roll); g.beginPath(); g.rect(a, b, c - a, d - b); g.clip(); g.clearRect(a, b, c - a, d - b);
       traceAll(g, this.book.at(scene).filter(s => { const o = known(s).box; return o[0] < c && o[2] > a && o[1] < d && o[3] > b && (!hidden || !hidden.has(s.i)); })); g.restore();
     }
     for (const [i, o] of this.ghost) if (this.book.has(i) || now() - o.t > 1500) { this.ghost.delete(i); this.liveDirty = true; }
@@ -88,10 +89,10 @@ export class Ink {
     const flow = this.far.filter(s => s.s === scene && !this.book.has(s.i)).map(s => { const n = s.p.length / 3, h = Math.min(n, (this.head.get(s.i) || 0) + Math.max(1, Math.ceil((n - (this.head.get(s.i) || 0)) * .34))); if (h !== this.head.get(s.i)) this.liveDirty = true; this.head.set(s.i, h); return h === n ? s : { ...s, p: s.p.slice(0, h * 3) }; });
     if (!this.far.length && this.head.size) this.head.clear();
     if (!this.liveDirty) return;
-    this.liveDirty = false; const l = this.gl; l.clearRect(0, 0, W, H);
+    this.liveDirty = false; const l = this.gl; l.clearRect(0, 0, W, H); l.save(); l.translate(0, -this.roll);
     for (const s of [...flow, ...[...this.ghost.values()].map(o => o.s).filter(s => s.s === scene && !this.book.has(s.i))]) trace(l, s, true);
     const c = this.cur; if (c && c.s === scene) { trace(l, this.guess.length ? { ...c, p: [...c.p, ...this.guess] } : c, true); const t = now(); if (this.stat && this.last && t - this.last < 250) { this.stat.gap.push(t - this.last); if (this.stat.gap.length > 600) this.stat.gap.shift(); } this.last = t; } else this.last = 0;
-    this.tools(l, scene); this.glow(l);
+    this.tools(l, scene); this.glow(l); l.restore();
   }
   tools(l, scene) {                                          // 내 화면에만 보이는 것: 올가미, 고른 자리, 지우개 자국
     const u = 1 / (this.zoom || 1);
@@ -111,7 +112,7 @@ export class Ink {
     this.tool = tool; this.to = to; this.past = []; this.next = []; this.clip = null;
     let id = null, kind = '', mode = '', at = [0, 0], soft = [0, 0], t0 = 0, f0 = MID, run = 0, hold = 0, still = [0, 0], snap = null, g = null, sent = 0, penAt = -1e9;
     const zoom = () => this.zoom || 1, box = () => this.stage.getBoundingClientRect();
-    const pos = (e, r) => [round((e.clientX - r.left) / r.width * W), round((e.clientY - r.top) / r.height * H)];
+    const on = (e, r = box()) => [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H], pos = (e, r) => { const [x, y] = on(e, r); return [round(x), round(y + this.roll)]; };      // on: 화면에서의 자리 · pos: 내용에서의 자리
     const has = list => list.filter(s => this.book.has(s.i));
     const note = e => { if (!e.out.length && !e.in.length) return; this.past.push(e); if (this.past.length > 200) this.past.shift(); this.next = []; to.changed(); };
     const swap = (out, add) => { for (const s of out) this.book.kill(s.i); for (const s of add) this.book.add(s); if (out.length || add.length) to.swap(out, add); };
@@ -201,7 +202,7 @@ export class Ink {
       const { list, m } = this.sel; this.sel.m = null; this.dirty = true; if (m.k === 1 && Math.hypot(m.dx, m.dy) < 3) return this.pick(list);
       const out = has(list), add = out.map(s => moved(s, m)); change(out, add); this.pick(add);        // 옮기는 사이 다른 기기가 지운 획은 빼고
     };
-    const beside = (list, d) => { const [, , c, e] = bounds(list, 0); return list.map(s => ({ ...moved(s, { ox: 0, oy: 0, k: 1, dx: c + d < W ? d : -d, dy: e + d < H ? d : -d }), s: to.scene() })); };
+    const beside = (list, d) => { const [, , c, e] = bounds(list, 0); return list.map(s => ({ ...moved(s, { ox: 0, oy: 0, k: 1, dx: c + d < W ? d : -d, dy: e + d < H + this.roll ? d : -d }), s: to.scene() })); };
     this.selDrop = () => { const l = has(this.sel.list); this.pick(null); change(l, []); };
     this.selDup = () => { const l = beside(has(this.sel.list), 46); change([], l); this.pick(l); };
     this.selCopy = () => { this.clip = has(this.sel.list); this.pick(null); to.changed(); };
@@ -216,23 +217,32 @@ export class Ink {
     const view = done => { const q = pinch(), z = pin.z, k = pin.n > 1 && q.n > 1 ? clamp(z.k * q.d / pin.d, 1, 5) : z.k; to.look({ k, x: q.c[0] - (pin.c[0] - z.x) * k / z.k, y: q.c[1] - (pin.c[1] - z.y) * k / z.k }, done); };
     const slide = e => {                                     // 처리했으면 true
       const f = fingers.get(e.pointerId); if (!f) return false; f.x = e.clientX; f.y = e.clientY; if (!pin) return false;
+      if (pin.h) { const q = pinch(), r = box(), k = W / r.width; if (Math.abs(q.d - pin.d) > 70) { pin.h.rest(); anchor(true); return true; } pin.h.push(...on({ clientX: q.c[0], clientY: q.c[1] }, r), (q.c[0] - pin.c[0]) * k, (q.c[1] - pin.c[1]) * k); pin.c = q.c; return true; }      // 길게 이어지는 HTML은 두 손가락으로 민다
       if (!pin.go) {
         const v = [...fingers.values()], q = pinch(), far = Math.hypot(q.c[0] - pin.c[0], q.c[1] - pin.c[1]);
         if (pin.n > 1 ? !(v.every(f => gone(f) > 9) && (Math.abs(q.d - pin.d) > 26 || far > 26)) : far < 18) return true;      // 둘 다 뚜렷이 움직여야 확대
+        const h = pin.n > 1 && zoom() === 1 && far > Math.abs(q.d - pin.d) && web(); if (h && h.push) { pin.h = h; pin.c = q.c; return true; }
         anchor(true); if (pin.n > 1) stat.zoom++;
       }
       view(false); return true;
     };
 
+    /* HTML 화면 만지기: 손가락은 화면을 만지고 펜은 글씨를 쓴다. 「손」을 고르면 펜과 마우스도 화면을 만진다.
+       펜을 쓰는 중에는 손바닥이 먼저 닿기도 해서, 손가락은 잠깐 기다렸다가 펜이 오지 않으면 전한다 */
+    const web = () => to.hand && to.hand(); let tip1 = null; const poke = () => { const f = tip1; if (!f || f.on) return; clearTimeout(f.t); f.on = true; f.h.down(f.x, f.y); }, letgo = () => { const f = tip1; tip1 = null; if (f) { clearTimeout(f.t); if (f.on) f.h.drop(); } };
+    const feelWeb = (e, h) => { e.preventDefault(); letgo(); const [x, y] = on(e); tip1 = { id: e.pointerId, h, x, y, cx: e.clientX, cy: e.clientY, on: false }; try { el.setPointerCapture(e.pointerId); } catch { /* 이미 뗌 */ } tip1.t = setTimeout(poke, stat.pen ? 110 : 70); };      // 두 번째 손가락이 따라오는지도 이 사이에 본다
+
     el.addEventListener('pointerdown', e => {
       const pen = e.pointerType === 'pen', touch = e.pointerType === 'touch';
       if (pen) {
+        letgo();
         penAt = now(); stat.pen = true; if (tool.finger && to.look) to.finger(tool.finger = false);              // 펜을 한 번 쓰면 손가락은 글씨를 쓰지 않는다
-        if (id != null && kind === 'touch') { stat.palm++; toss(); } fingers.clear(); if (pin && pin.go) to.look(to.look(), true); pin = null;      // 손바닥이 먼저 닿았으면 그 획은 버린다
+        if (id != null && kind === 'touch') { stat.palm++; toss(); } fingers.clear(); if (pin && pin.h) pin.h.rest(); if (pin && pin.go) to.look(to.look(), true); pin = null;      // 손바닥이 먼저 닿았으면 그 획은 버린다
       } else if (touch && to.look) {
         const wideTouch = Math.max(e.width || 0, e.height || 0); stat.touch = Math.max(stat.touch, Math.round(wideTouch));
         if ((id != null && kind === 'pen') || now() - penAt < 900 || wideTouch > 90) { stat.palm++; return; }
         fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: now() }); const v = [...fingers.values()];
+        const h = web(); if (h && v.length === 1) return feelWeb(e, h); if (h && v.length === 2 && (v[1].t - v[0].t > 350 || pinch().d < 90 || !tool.zoom)) return; if (h && v.length === 2) letgo();
         if (v.length === 2) { if (v[1].t - v[0].t > 350 || pinch().d < 90 || !tool.zoom) { if (!tool.finger) { stat.palm++; return; } } else { if (id != null) toss(); e.preventDefault(); return anchor(false); } }
         if (v.length > 2) { pin = null; return; }
         if (!tool.finger) { if (zoom() > 1 && v.length === 1) anchor(false); else stat.palm++; return; }
@@ -240,6 +250,7 @@ export class Ink {
       if (id != null || (e.pointerType === 'mouse' && e.button)) return;
       e.preventDefault(); id = e.pointerId; kind = e.pointerType; this.seen = 0; try { el.setPointerCapture(id); } catch { /* 이미 뗌 */ }
       const [x, y] = this.raw = pos(e, box()), what = e.buttons === 32 ? 'rub' : tool.kind;
+      if (what === 'hand') { g = web(); if (g) { mode = 'hand'; g.down(...on(e)); } else id = null; return; }
       if (this.sel && what !== 'sel') this.pick(null);
       if (what === 'dot') { mode = 'dot'; this.point([x, y, tool.dot.m, tool.dot.c]); to.dot([x, y, tool.dot.m, tool.dot.c]); }
       else if (what === 'rub') { mode = 'rub'; at = [x, y]; g = { out: new Map(), in: new Map(), kill: new Map(), add: new Map() }; sent = now(); rub(x, y); }
@@ -248,29 +259,35 @@ export class Ink {
     });
     el.addEventListener('pointermove', e => {
       if (slide(e)) return e.preventDefault();
+      if (tip1 && e.pointerId === tip1.id) { e.preventDefault(); if (!tip1.on && Math.hypot(e.clientX - tip1.cx, e.clientY - tip1.cy) > 8) poke(); if (tip1.on) tip1.h.move(...on(e)); return; }
+      if (id == null && tool.kind === 'hand' && e.pointerType === 'mouse') { const h = web(); if (h) h.over(...on(e)); return; }
       if (e.pointerId !== id) return; e.preventDefault(); if (kind === 'pen') penAt = now();
-      if (mode === 'pen') return this.cur && draw(e);
+      if (mode === 'pen') return this.cur && draw(e); if (mode === 'hand') return g.move(...on(e));
       const r = box(), [x, y] = pos(e, r);
       if (mode === 'rub') for (const c of (e.getCoalescedEvents && e.getCoalescedEvents().length ? e.getCoalescedEvents() : [e])) rub(...pos(c, r));
       else if (mode === 'dot') { this.point([x, y, tool.dot.m, tool.dot.c]); to.dot([x, y, tool.dot.m, tool.dot.c]); }
       else if (mode === 'sel') { const l = this.loop.at(-1); if (Math.hypot(l[0] - x, l[1] - y) > 4) this.loop.push([x, y]); this.liveDirty = true; }
       else if (mode) drag(x, y);
     });
-    const end = () => {
+    const end = e => {
       const m = mode; id = null; mode = '';
       if (m === 'pen') finish();
+      else if (m === 'hand') { if (e && e.type === 'pointerup') g.up(...on(e)); else g.drop(); g = null; }
       else if (m === 'rub') { push(); this.rubber = null; this.liveDirty = true; const e = { s: to.scene(), out: [...g.out.values()], in: [...g.in.values()] }; g = null; note(e); if (tool.rub.back && e.out.length) to.back && to.back(); }
       else if (m === 'dot') { this.point(null); to.dot(null); }
       else if (m === 'sel') this.pick(this.loop.length > 4 ? lassoed(this.book.at(to.scene()), this.loop) : null);
       else if (m) place();
     };
     const lift = e => {
-      if (fingers.delete(e.pointerId) && pin) { const go = pin.go; if (fingers.size && zoom() > 1) anchor(go); else pin = null; if (go) to.look(to.look(), true); }
-      if (e.pointerId === id) { if (kind === 'pen') penAt = now(); end(); }
+      if (tip1 && e.pointerId === tip1.id) { const f = tip1; fingers.delete(e.pointerId); if (e.type === 'pointerup') { poke(); tip1 = null; f.h.up(...on(e)); } else letgo(); return; }
+      if (fingers.delete(e.pointerId) && pin) { if (pin.h) { pin.h.rest(); pin = null; return; } const go = pin.go; if (fingers.size && zoom() > 1) anchor(go); else pin = null; if (go) to.look(to.look(), true); }
+      if (e.pointerId === id) { if (kind === 'pen') penAt = now(); end(e); }
     };
     el.addEventListener('pointerup', lift); el.addEventListener('pointercancel', lift);
+    el.addEventListener('pointerleave', e => { const h = tool.kind === 'hand' && id == null && e.pointerType === 'mouse' && web(); if (h) h.out(); });
+    el.addEventListener('wheel', e => { const h = web(); if (!h) return; e.preventDefault(); const r = box(), k = W / r.width * (e.deltaMode ? 30 : 1); h.wheel(...on(e, r), e.deltaX * k, e.deltaY * k); }, { passive: false });
     for (const t of ['touchstart', 'touchmove', 'gesturestart', 'contextmenu', 'selectstart']) el.addEventListener(t, e => e.preventDefault(), { passive: false });
-    this.busy = () => id != null && mode !== 'dot'; this.rest = () => now() - penAt; this.book.busy = () => this.busy() || now() - penAt < 900;
-    this.flush = () => { if (id != null) end(); this.pick(null); };        // 장면을 넘기기 전에 쓰던 것을 마친다
+    this.busy = () => id != null && mode !== 'dot' && mode !== 'hand'; this.rest = () => now() - penAt; this.book.busy = () => this.busy() || now() - penAt < 900;
+    this.flush = () => { letgo(); if (id != null) end(); this.pick(null); };        // 장면을 넘기기 전에 쓰던 것을 마친다
   }
 }
