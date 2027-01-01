@@ -1,6 +1,7 @@
 // 선생님 각자의 구글 드라이브. 파이어베이스는 모르고, 한 시간짜리 열쇠만 받아 쓴다.
 // 권한은 drive.file 하나다. 이 사이트가 만든 파일만 보이고, 선생님의 다른 파일은 볼 수 없다.
-//   수업 자료/ : 넣은 원본 PDF·PPT · 수업 자료/필기/{반}/ : 끝난 수업의 필기 PDF
+//   수업 자료/{과목}/{수업}/ : 넣은 원본 · 수업 자료/{과목}/{수업}/필기/ : 반마다 끝난 수업의 필기 PDF
+//   수업을 묶기 전에 넣은 것은 「수업 자료」에, 그때의 필기는 「수업 자료/필기/{반}」에 그대로 있다
 const API = 'https://www.googleapis.com/', KEY = 'lesson:drive', DIR = 'application/vnd.google-apps.folder', SLIDES = 'application/vnd.google-apps.presentation';
 const KIND = { accessNotConfigured: 'off', SERVICE_DISABLED: 'off', insufficientPermissions: 'scope', ACCESS_TOKEN_SCOPE_INSUFFICIENT: 'scope', domainPolicy: 'admin', storageQuotaExceeded: 'full', exportSizeLimitExceeded: 'big', notFound: 'gone', appNotAuthorizedToFile: 'gone', userRateLimitExceeded: 'busy', rateLimitExceeded: 'busy', practice: 'practice' };
 const SAY = {
@@ -44,14 +45,15 @@ export function openDrive({ ask, http = (...a) => fetch(...a), box = sessionStor
     }
   }
   // 이 사이트가 만든 폴더를 표시로 찾는다. 선생님이 이름을 바꾸거나 옮겨도 찾고, 없으면 만든다
+  const find = async tag => (await read('drive/v3/files?' + new URLSearchParams({ q: `mimeType='${DIR}' and trashed=false and appProperties has { key='lesson' and value='${tag.replace(/[\\']/g, '\\$&')}' }`, fields: 'files(id,parents)', pageSize: '1' }))).files[0];
   function dir(tag, name, up) {
     if (!dirs.has(tag)) dirs.set(tag, (async () => {
-      const q = `mimeType='${DIR}' and trashed=false and appProperties has { key='lesson' and value='${tag}' }`, l = await read('drive/v3/files?' + new URLSearchParams({ q, fields: 'files(id)', pageSize: '1' }));
-      return l.files.length ? l.files[0].id : (await read('drive/v3/files?fields=id', { method: 'POST', ...json({ name, mimeType: DIR, appProperties: { lesson: tag }, ...(up ? { parents: [await up()] } : {}) }) })).id;
+      const f = await find(tag); return f ? f.id : (await read('drive/v3/files?fields=id', { method: 'POST', ...json({ name, mimeType: DIR, appProperties: { lesson: tag }, ...(up ? { parents: [await up()] } : {}) }) })).id;
     })().catch(e => { dirs.delete(tag); throw e; }));
     return dirs.get(tag);
   }
-  const root = () => dir('root', '수업 자료'), notes = c => dir('ink:' + c.key, c.name, () => dir('ink', '필기', root));
+  // 수업 s: { id, title, subject }
+  const root = () => dir('root', '수업 자료'), shelf = name => name ? dir('subj:' + name, name, root) : root(), home = s => dir('set:' + s.id, s.title, () => shelf(s.subject)), notes = s => dir('ink:' + s.id, '필기', () => home(s));
   // 폴더를 그 사이 지웠으면 새로 만들어 한 번 더 넣는다
   const into = async (where, blob, meta) => { for (let i = 0; ; i++) try { return await send(blob, { ...meta, parents: [await where()] }); } catch (e) { if (i || !is(e, 'gone')) throw e; dirs.clear(); } };
   const get = async id => (await call(`drive/v3/files/${id}?alt=media`)).blob(), print = async id => (await call(`drive/v3/files/${id}/export?mimeType=application/pdf`)).blob();
@@ -59,7 +61,7 @@ export function openDrive({ ask, http = (...a) => fetch(...a), box = sessionStor
   const neat = f => ({ id: f.id, name: f.name, kind: f.mimeType === DIR ? 'dir' : f.mimeType === SLIDES ? 'slide' : f.mimeType === 'application/pdf' ? 'pdf' : /powerpoint|presentationml/.test(f.mimeType) ? 'ppt' : 'etc', t: Date.parse(f.modifiedTime) || 0, size: +f.size || 0, tag: (f.appProperties || {}).lesson || '', deck: (f.appProperties || {}).deck || '' });
 
   return {
-    get on() { return on(); }, forget, root, get, use,
+    get on() { return on(); }, forget, root, home, get, use,
     // 열쇠가 없으면 구글 창을 띄운다. 단추를 누른 바로 그 순간에 부른다. 앞에 await가 끼면 사파리가 창을 막는다.
     // 창이 이미 떠 있으면 그 창을 함께 기다린다.
     link: () => on() ? Promise.resolve() : asking || (asking = ask().then(v => { if (!v) throw fault('scope'); use(v); }).finally(() => { asking = null; })),
@@ -71,7 +73,11 @@ export function openDrive({ ask, http = (...a) => fetch(...a), box = sessionStor
     },
     there: id => read(`drive/v3/files/${id}?fields=id,trashed`).then(f => !f.trashed, e => { if (is(e, 'gone')) return false; throw e; }),      // 지우지 않고 그대로 있는지
     info: async id => neat(await read(`drive/v3/files/${id}?fields=id,name,mimeType,modifiedTime,size,appProperties`)),
-    put: (blob, name, deck) => into(root, blob, { name, appProperties: { lesson: 'deck', deck } }),      // 원본을 「수업 자료」에 둔다 → 파일 번호
+    put: (blob, name, deck, s) => into(() => s ? home(s) : root(), blob, { name, appProperties: { lesson: 'deck', deck } }),      // 원본을 수업 폴더에 둔다 → 파일 번호
+    async shift(s) {                                         // 수업 이름이나 과목을 바꾸면 폴더도 따라간다. 폴더가 아직 없으면 할 일이 없다
+      const f = await find('set:' + s.id); if (!f) return;
+      const up = await shelf(s.subject), old = (f.parents || []).join(); await call(`drive/v3/files/${f.id}?` + new URLSearchParams(old === up ? {} : { addParents: up, ...(old ? { removeParents: old } : {}) }), { method: 'PATCH', ...json({ name: s.title }) });
+    },
     print,                                                   // 구글 슬라이드는 바로 PDF로 받는다
     async toPdf(id, name) {                                  // PPT → 구글 슬라이드로 잠깐 바꿨다가 PDF로 받는다. 잠깐 만든 것은 바로 지운다
       const as = { name: name + ' (바꾸는 중)', mimeType: SLIDES }; let t;
@@ -79,9 +85,9 @@ export function openDrive({ ask, http = (...a) => fetch(...a), box = sessionStor
       try { return await print(t); } finally { call('drive/v3/files/' + t, { method: 'DELETE' }).catch(() => {}); }
     },
     drop: id => call('drive/v3/files/' + id, { method: 'PATCH', ...json({ trashed: true }) }).catch(e => { if (!is(e, 'gone')) throw e; }),      // 휴지통으로 옮긴다. 30일 안에는 되살릴 수 있다
-    async keep(blob, name, c, old) {                         // 필기 PDF를 반 폴더에. old가 있으면 그 파일을 새것으로 바꾼다
+    async keep(blob, name, s, old) {                         // 필기 PDF를 수업의 「필기」 폴더에. old가 있으면 그 파일을 새것으로 바꾼다
       if (old) try { return await send(blob, { name }, old); } catch (e) { if (!is(e, 'gone')) throw e; }
-      return into(() => notes(c), blob, { name, appProperties: { lesson: 'note' } });
+      return into(() => notes(s), blob, { name, appProperties: { lesson: 'note' } });
     }
   };
 }

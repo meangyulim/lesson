@@ -1,6 +1,7 @@
 // 발표자 화면에만 있는 것: 아래 칸(다음 장면·대본), 옆에 붙는 전체 쪽 목록, 대본 쓰기. 칠판에는 하나도 나오지 않는다.
 import { Thumbs, titles } from './thumb.js';
 import { esc } from './pair.js';
+import { spot } from './parts.js';
 const $ = q => document.querySelector(q);
 
 export class Desk {
@@ -12,7 +13,7 @@ export class Desk {
   }
   async open(lesson) {                                       // 차시가 바뀔 때마다
     if (this.lesson === lesson) return; this.lesson = lesson; this.th = new Thumbs(lesson); this.names = titles(lesson); this.notes = {};
-    this.off && this.off(); this.off = this.sh.notes(lesson.id, v => { this.notes = v; this.draw(); });
+    this.off && this.off(); this.off = this.sh.notes(lesson.parts, v => { this.notes = v; this.draw(); });
     const box = $('#next .hole'); box.innerHTML = ''; this.small = this.th.make(); box.append(this.small); this.list();
   }
   at(n, shown) { const moved = n !== this.n; this.n = n; this.shown = shown; this.draw(); this.mark(moved); }
@@ -24,8 +25,9 @@ export class Desk {
   }
   /* 전체 쪽 목록. 눈에 보이는 쪽만 그려서 쪽이 많아도 가볍다 */
   list() {
-    const box = $('#pages ol'); if (this.eye) this.eye.disconnect(); box.innerHTML = '';
+    const box = $('#pages ol'), parts = this.lesson.parts; if (this.eye) this.eye.disconnect(); box.innerHTML = '';
     this.items = this.names.map((t, i) => {
+      const p = parts.length > 1 && parts.find(p => p.from === i); if (p) { const h = document.createElement('li'); h.className = 'part'; h.innerHTML = `<b>${esc(p.title)}</b><small>${p.count}쪽</small>`; box.append(h); }
       const li = document.createElement('li'), e = this.th.make(); li.innerHTML = `<button data-n="${i}" aria-label="${i + 1}쪽 ${esc(t)}"><b>${i + 1}</b><span class="hole"></span></button>`;
       li.querySelector('.hole').append(e); box.append(li); return { li, e, old: true, seen: false };
     });
@@ -41,11 +43,11 @@ export class Desk {
   }
   sized() { if (!this.lesson) return; this.th.fit(this.small); this.items.forEach(x => this.th.fit(x.e)); }
   script(focus = 0) {
-    const box = $('#script'), id = this.lesson.id, wait = new Map(); box.hidden = false;
+    const box = $('#script'), { parts } = this.lesson, head = i => { const p = parts.length > 1 && parts.find(p => p.from === i); return p ? `<h3>${esc(p.title)}</h3>` : ''; }, wait = new Map(); box.hidden = false;
     box.innerHTML = `<header><h2>${esc(this.lesson.title)} 대본</h2><span id="sv">선생님만 볼 수 있습니다. 칠판에는 나오지 않습니다.</span><span class="gap"></span><button class="main" data-a="x">닫기</button></header>
-      <div class="list">${this.names.map((t, i) => `<label><b>${i + 1}. ${esc(t)}</b><textarea data-n="${i}" rows="5" spellcheck="false" placeholder="이 장면에서 할 말">${esc(this.notes[i] || '')}</textarea></label>`).join('')}</div>`;
+      <div class="list">${this.names.map((t, i) => `${head(i)}<label><b>${i + 1}. ${esc(t)}</b><textarea data-n="${i}" rows="5" spellcheck="false" placeholder="이 장면에서 할 말">${esc(this.notes[i] || '')}</textarea></label>`).join('')}</div>`;
     const say = t => { const e = $('#sv'); if (e) e.textContent = t; };
-    const save = async i => { const f = wait.get(i); if (!f) return; clearTimeout(f.t); wait.delete(i); try { await this.sh.setNote(id, i, f.v); if (!wait.size) say('저장했습니다.'); } catch { say('저장하지 못했습니다. 인터넷을 확인해 주세요.'); wait.set(i, { ...f, t: 0 }); } };
+    const save = async i => { const f = wait.get(i); if (!f) return; clearTimeout(f.t); wait.delete(i); try { await this.sh.setNote(...spot(parts, i), f.v); if (!wait.size) say('저장했습니다.'); } catch { say('저장하지 못했습니다. 인터넷을 확인해 주세요.'); wait.set(i, { ...f, t: 0 }); } };
     box.oninput = e => { const i = +e.target.dataset.n, f = wait.get(i); if (f) clearTimeout(f.t); wait.set(i, { v: e.target.value, t: setTimeout(() => save(i), 700) }); say('쓰는 중입니다.'); };
     box.onclick = async e => { if (!e.target.closest('[data-a]')) return; for (const i of [...wait.keys()]) await save(i); if (!wait.size) box.hidden = true; };
     const a = box.querySelector(`[data-n="${focus}"]`); a.scrollIntoView({ block: 'center' }); a.focus();

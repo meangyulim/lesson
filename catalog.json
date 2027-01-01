@@ -1,5 +1,5 @@
 {
   "lessons": [
-    { "id": "06-cmd", "no": "06", "title": "성단과 C-M도", "subject": "행성우주과학" }
+    { "id": "06-cmd", "no": "06", "title": "성단과 C-M도", "subject": "행성우주과학", "count": 3 }
   ]
 }

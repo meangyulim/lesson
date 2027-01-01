@@ -7,7 +7,9 @@ import { shelf } from './shelf.js';
 import { choose } from './home.js';
 import { Desk } from './desk.js';
 import { toolbar, palette, fullscreen, kit, keep, ground } from './tools.js';
-import { deck, borrow, lend, pic } from './deck.js';
+import { borrow, lend, pic } from './deck.js';
+import { weave } from './set.js';
+import { lay, listed, slim } from './parts.js';
 import { openDrive } from './drive.js';
 import { openStock } from './stock.js';
 import { crew } from './crew.js';
@@ -43,12 +45,12 @@ async function startBoard() {
   const on = {
     code(c) { clearTimeout(t); codeCard(c, practice); },
     async open(m, room) {
-      clearTimeout(t); player.deck = id => deck(id, m.deck, borrow(store, room)); let l; try { l = await player.load(m.lesson); } catch (e) { say('자료를 불러오지 못했습니다', '아이패드에서 칠판을 떼었다가 다시 연결해 주세요.', true); throw e; }
-      ground(tool, !!l.light); if (l.all) l.all(() => player.go); ink.book.reset(); ink.forget(); inside = jump = true; hide(); return l.count; },
+      clearTimeout(t); const hold = borrow(store, room); let l; try { l = await player.load(room, () => weave(m.lesson, '', listed(m), p => ({ take: n => hold.take(p.box + n), ready: n => hold.ready(p.box + n), close: hold.close }))); } catch (e) { hold.close(); say('자료를 불러오지 못했습니다', '아이패드에서 칠판을 떼었다가 다시 연결해 주세요.', true); throw e; }
+      l.all(() => player.go); ink.book.reset(); ink.forget(); inside = jump = true; hide(); return l.count; },
     scene(n, off) {
       if (n !== player.go) ink.flush();
       if (jump || body.classList.contains('off')) { jump = false; player.jump(n); } else player.to(n);
-      body.classList.toggle('off', off); drawPal();
+      ground(tool, player.lesson.lit(n)); body.classList.toggle('off', off); drawPal();
     },
     ink: { add: s => ink.book.add(s), remove: i => ink.book.remove(i) },
     live: list => ink.setLive(list), dot: p => ink.point(p, true), pen: may,
@@ -82,11 +84,12 @@ async function startPad() {
   clearTimeout(t);
   while (!me || !me.ok) me = await (me ? askRegister(store, me) : askLogin(store));
 
-  const sh = shelf(store, me.uid), drive = openDrive({ ask: () => store.drive(), http: store.http }), stock = openStock({ store, uid: me.uid, sh, drive, find: id => player.find(id), why, pick: store.pick || (canPick ? () => pick(me.mail) : null) }), mine = memo(localStorage, 'lesson:pad'), set = memo(localStorage, 'lesson:set');
+  // 수업 하나를 볼 수 있게 만든다. 쪽 그림은 이 기기에서, 없으면 열려 있는 수업(room)에서 꺼낸다
+  const build = (s, parts, room) => weave(s.id, s.title, parts, p => ({ take: async n => await stock.here.get(p.id, n) || (room ? pic(store, room, p.box + n).catch(() => null) : null) })), load = (s, parts = s.board, room = null) => player.load(JSON.stringify([s.id, s.title, slim(parts), room]), () => build(s, parts, room));
+  const sh = shelf(store, me.uid, list), drive = openDrive({ ask: () => store.drive(), http: store.http }), stock = openStock({ store, uid: me.uid, sh, drive, find: s => build(s, s.board), why, pick: store.pick || (canPick ? () => pick(me.mail) : null) }), mine = memo(localStorage, 'lesson:pad'), set = memo(localStorage, 'lesson:set');
   let room = null, sent = -1, lending = null;                  // room: 여는 중이거나 열린 수업. sent: 칠판에 보낸 쪽 수
-  player.deck = async id => { const m = await sh.deck(id); if (!m) throw Object.assign(new Error('deck'), { code: 'lesson/deck' }); return deck(id, m, { take: async n => await stock.here.get(id, n) || (room ? pic(store, room, n).catch(() => null) : null) }); };
   // 넣은 자료로 수업할 때, 칠판이 붙어 있는 동안 쪽 그림을 보내 준다
-  const share = () => { const p = pad, l = player.lesson; if (!p || !state || lending || !l || !l.deck) return; lending = lend({ store, room: p.room, lesson: l, near: () => p.scene, alive: () => pad === p && !!state, on: n => { sent = n; status(); } }).finally(() => { lending = null; if (pad && pad !== p) share(); }); };
+  const share = () => { const p = pad, l = player.lesson; if (!p || !state || lending || !l || !l.cargo.length) return; lending = lend({ store, room: p.room, cargo: l.cargo, near: () => p.scene, alive: () => pad === p && !!state, on: n => { sent = n; status(); } }).finally(() => { lending = null; if (pad && pad !== p) share(); }); };
   const logout = async () => { try { for (const id of (await stock.here.all()).keys()) await stock.here.drop(id); } catch { /* 저장이 막힌 브라우저 */ } drive.forget(); book.reset(); book.write(); mine.set(null); await store.logout().catch(() => {}); location.reload(); };
   const dev = localStorage.getItem('lesson:dev') || 'd' + Math.random().toString(36).slice(2, 10); localStorage.setItem('lesson:dev', dev);
   const opt = { wall: true, pages: false, side: 'left', ...set.get() }, tool = kit();
@@ -102,13 +105,13 @@ async function startPad() {
   };
   // 아이패드와 칠판을 잇는 노란 선. 붙으면 그어지고, 끊기면 끊어진다
   const status = () => {
-    const live = !!(state && state.live), all = player.lesson ? player.lesson.count : 0, st = $('#st');
+    const live = !!(state && state.live), all = player.lesson ? player.lesson.cargo.length : 0, st = $('#st');
     st.className = !up ? 'cut' : live ? 'ok' : state ? 'cut' : ''; st.querySelector('span').textContent = !up ? '인터넷 끊김' : live ? '연결됨' : state ? '칠판 끊김' : '칠판 연결';
     body.classList.toggle('solo', !state); body.classList.toggle('hold', sees.hold); $('#who').textContent = live && sent >= 0 && sent < all ? `칠판에 자료를 보내는 중 ${sent} / ${all}` : sees.off ? '칠판을 가려 두었습니다' : sees.hold ? `칠판은 ${sees.n + 1}쪽에 있습니다` : '';
     $('#bPeek').textContent = sees.hold ? '그만 보기' : '먼저 보기'; $('#bSend').hidden = !sees.hold; $('#bOff').textContent = sees.off ? '다시 보이기' : '가리기'; $('#bOff').classList.toggle('on', sees.off);
     link.state({ live, ms: state && state.ms, wall: opt.wall });
   };
-  const page = n => { $('#no').textContent = `${n + 1} / ${player.lesson.count}`; $('#pv').disabled = n === 0; $('#nx').disabled = n === player.lesson.count - 1; $('#bZoom').hidden = true; desk.at(n, sees.n); drawKit(); };
+  const page = n => { const lit = player.lesson.lit(n); if (!!tool.light !== lit) { ground(tool, lit); keep(tool); } $('#no').textContent = `${n + 1} / ${player.lesson.count}`; $('#pv').disabled = n === 0; $('#nx').disabled = n === player.lesson.count - 1; $('#bZoom').hidden = true; desk.at(n, sees.n); drawKit(); };
   const turn = n => { if (!pad || n < 0 || n >= player.lesson.count || n === pad.scene) return; ink.flush(); if (player.zoom.k > 1) player.look({ k: 1, x: 0, y: 0 }, true); pad.go(n); };
   const move = d => pad && turn(pad.scene + d);
   const desk = new Desk({ book, go: turn, sh });
@@ -173,17 +176,19 @@ async function startPad() {
   const test0 = mine.get(); if (test0 && test0.cls) { store.set('rooms/' + test0.room, null).catch(() => {}); mine.set(null); }      // 0단계 시험 때 연 수업이 남아 있으면 치운다
 
   /* 수업 고르기 → 수업 → 끝나면 다시 고르기 */
-  const script = async id => { try { await desk.open(await player.load(id)); desk.script(0); } catch (e) { fail(e); } };
-  const ready = async id => { try { await desk.open(await player.load(id)); } catch { /* 고른 뒤에 다시 받는다 */ } };      // 고르는 동안 미리 받아 두어 바로 열리게 한다
+  const script = async s => { try { await desk.open(await load(s)); desk.script(0); } catch (e) { fail(e); } };
+  const ready = async s => { try { if (s.board.length) await desk.open(await load(s)); } catch { /* 고른 뒤에 다시 받는다 */ } };      // 고르는 동안 미리 받아 두어 바로 열리게 한다
   async function start(s) {
     if (s.close) {                                           // 끝내지 않은 앞 수업을 먼저 마무리한다. 이 기기의 글씨가 덜 갔으면 마저 보낸다
       const old = mine.get();
       try { if (old && old.room === s.close.room) await (await openPad(store, me, { ...s.close, dev }, book, mine, quiet)).end(); else await sh.forget(s.close); }
       catch (e) { if (e.code !== 'lesson/gone') throw e; await sh.forget(s.close); }
     }
-    room = s.room || null; sent = -1; const l = await player.load(s.lesson); await desk.open(l); if (l.deck) s.deck = { title: l.title, count: l.count, light: l.light, ...((await sh.deck(s.lesson)).names ? { names: (await sh.deck(s.lesson)).names } : {}) }; ground(tool, !!l.light); keep(tool);
-    if (s.fresh) await sh.clear(s.lesson, s.key); else if (!s.room) s.ink = await sh.ink(s.lesson, s.key);
-    if (!s.room && !(s.ink || []).length && s.key !== 'prep') s.ink = await sh.seed(s.lesson);                       // 새로 여는 반은 「수업 준비」에서 쓴 글씨로 시작한다
+    // 열려 있는 수업을 이을 때는 그때의 자료 차례를 따른다. 그사이 목록을 바꾸었어도 글씨와 쪽이 어긋나지 않는다
+    const set = sh.set(s.lesson), m = s.room ? await sh.meta(s.room) : null; if (s.room ? !m : !(set && set.board.length)) throw Object.assign(new Error('gone'), { code: 'lesson/gone' });
+    room = s.room || null; sent = -1; const l = await load(set || { id: s.lesson, title: '' }, m ? lay(listed(m)) : set.board, room); await desk.open(l); s.parts = l.parts;
+    if (s.fresh) await sh.clear(set, s.key); else if (!s.room) s.ink = await sh.ink(l.parts, s.key);
+    if (!s.room && !(s.ink || []).length && s.key !== 'prep') s.ink = await sh.seed(l.parts);                       // 새로 여는 반은 「수업 준비」에서 쓴 글씨로 시작한다
     ink.forget(); since = 0; state = null; now = s; $('#bHome').innerHTML = `${icon('left', 28)}<b>${esc(s.name)}</b>`; s.wall = opt.wall; if (!l.count || s.n >= l.count) s.n = 0;
     pad = await openPad(store, me, s, book, mine, on);
     room = pad.room; bars(); player.jump(pad.scene); page(pad.scene); status(); share();
@@ -193,7 +198,7 @@ async function startPad() {
     let s; hide(); try { s = await choose({ sh, lessons: list, memo: mine, dev, auto, practice, script, ready, stock, crew: crew(store, me), me, last, logout }); } catch (e) { return fail(e); }
     say('여는 중입니다', '');
     const over = new Promise(ok => { leave = ok; });
-    try { await start(s); } catch (e) { pad = null; if (e.code === 'lesson/gone' || e.code === 'lesson/deck') { if (s.room) await sh.forget(s); continue; } return fail(e); }
+    try { await start(s); } catch (e) { pad = null; if (e.code === 'lesson/gone') { if (s.room) await sh.forget(s); continue; } return fail(e); }
     hide(); const { word, c } = await over; pad = null; now = null; state = null; room = null; last = word ? null : { lesson: s.lesson, key: s.key, name: s.name, c }; bars(); ink.pick(null); ink.setLive([]); for (const x of ['#script', '#check', '#more', '#pop', '#link', '#view']) $(x).hidden = true;
     if (word) await new Promise(ok => { show(`${art('rest')}<h1>${esc(word)}</h1><p>여기서 쓴 글씨는 저장되어 있습니다.</p><button class="main">수업 고르기로</button>`); card.onclick = e => { if (e.target.closest('button')) ok(); }; });
   }

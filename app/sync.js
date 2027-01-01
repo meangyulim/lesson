@@ -2,6 +2,7 @@
 // 글씨의 원본은 언제나 아이패드다. 칠판은 읽기만 하고, 쓰는 곳은 자기 연결 번호(pair)뿐이다.
 // 아이패드가 칠판 필기를 켜 두었을 때만 칠판이 우편함(wall)에 획을 넣고, 아이패드가 꺼내 공책에 옮겨 적는다.
 import { modern } from './stroke.js';
+import { spot, slim } from './parts.js';
 const LIFE = 600000, BEAT = 10000;
 const denied = e => /permission.?denied/i.test(String(e && (e.code || '') + (e.message || '')));
 const rand = n => crypto.getRandomValues(new Uint32Array(1))[0] % n;
@@ -104,12 +105,13 @@ function strokes(v) {                                        // live 아래에 �
 }
 
 /* ═════════ 아이패드 ═════════
-   s: { lesson, key 반 이름표, name 반 이름, dev 이 기기, room 이어서 할 때, pair, ink 저장된 획들, n 시작 장면, deck 넣은 자료의 이름표 }
+   s: { lesson 수업, parts 수업에 든 자료들(lay), key 반 이름표, name 반 이름, dev 이 기기, room 이어서 할 때, pair, ink 저장된 획들, n 시작 쪽 }
    book: 내 글씨 전부(ink.js의 Book). 서버와 다르면 언제나 이쪽이 맞다.
    on: scene(내 장면) show({n 칠판 장면, hold 먼저 보기, off 가림}) live(칠판에서 쓰는 중인 획들) board(상태 또는 null) up(연결됨) fail(오류) gone(다른 기기가 가져감)
-   글씨는 수업(rooms)과 반별 공책(saved)에 한꺼번에 적는다. 둘 다 되거나 둘 다 안 된다. */
+   글씨는 수업(rooms)과 반별 공책(saved)에 한꺼번에 적는다. 둘 다 되거나 둘 다 안 된다.
+   rooms에는 수업 전체의 쪽 번호로, saved에는 자료마다 그 자료의 쪽 번호로 적는다. */
 export async function openPad(store, me, s, book, memo, on) {
-  const { lesson, key, name, dev } = s, mine = `saved/${me.uid}`, save = `${mine}/ink/${lesson}/${key}`;
+  const { lesson, key, name, dev } = s, mine = `saved/${me.uid}`, parts = s.parts || [{ id: lesson, from: 0 }], home = (n, i) => { const [id, p] = spot(parts, n); return `${mine}/ink/${id}/${key}/${p}/${i}`; };
   let room = s.room || null, n = s.n || 0, r = 1, off = false, view = n, hold = false;
   let up = false, closed = false, going = null, wall = s.wall !== false;
   let pair = s.pair || null, offPair = [], last = null, drops = 0, dot = null, dotSent = null;
@@ -117,8 +119,8 @@ export async function openPad(store, me, s, book, memo, on) {
   const quiet = e => { if (!closed) on.fail(e); };
   const note = () => memo.set({ room, owner: me.uid, n, r, off, t: store.now() });
   const scene = () => ({ n, r, ...(off ? { off: true } : {}) });
-  const both = (o, s, i, v) => { o[at(`ink/${s}/${i}`)] = v; o[`${save}/${s}/${i}`] = v; };
-  const mark = o => { o[`${mine}/when/${lesson}/${key}`] = { t: store.now(), n, c: book.all().length }; return o; };
+  const both = (o, s, i, v) => { o[at(`ink/${s}/${i}`)] = v; o[home(s, i)] = v; };
+  const mark = o => { const [id, p] = spot(parts, n); o[`${mine}/when/${lesson}/${key}`] = { t: store.now(), at: id, n: p, c: book.all().length }; return o; };
   const put = o => { if (!closed) store.update('/', o).catch(quiet); };
   const tell = () => on.show({ n, hold, off });
   const pen = quill(store, () => at('live/' + me.uid), () => up && !closed, quiet);
@@ -135,7 +137,7 @@ export async function openPad(store, me, s, book, memo, on) {
   } else {
     room = 'r' + rid(15); book.reset(); const ink = {};
     for (const x of s.ink || []) { book.add(x); (ink[x.s] = ink[x.s] || {})[x.i] = pack(x); }
-    await store.update('/', { ['rooms/' + room]: { meta: { owner: me.uid, lesson, cls: name, t: store.now(), ...(s.deck ? { deck: s.deck } : {}) }, scene: scene(), ink },
+    await store.update('/', { ['rooms/' + room]: { meta: { owner: me.uid, lesson, cls: name, t: store.now(), ...(s.parts ? { parts: slim(parts) } : {}) }, scene: scene(), ink },
       [`${mine}/open`]: { room, lesson, key, name, dev, t: store.now() } });
   }
   note(); on.scene(view); tell();

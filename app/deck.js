@@ -20,13 +20,13 @@ export function pocket(uid) {
 }
 export const pic = async (store, room, n) => { const v = await store.big.get(`rooms/${room}/page/${n}`); return v ? (await fetch(v)).blob() : null; };
 
-/* 아이패드 → 칠판: 지금 쪽에서 가까운 것부터 방에 올린다. 이미 올린 쪽은 건너뛴다 */
-export async function lend({ store, room, lesson, near, alive, on }) {
+/* 아이패드 → 칠판: 지금 쪽에서 가까운 것부터 방에 올린다. 이미 올린 것은 건너뛴다. cargo: [{ n 쪽, get()→그림 }] */
+export async function lend({ store, room, cargo, near, alive, on }) {
   try {
-    const got = await again(() => store.get(`rooms/${room}/have`), alive) || {}, left = Array.from({ length: lesson.count }, (_, n) => n).filter(n => !got[n]); on(lesson.count - left.length);
+    const got = await again(() => store.get(`rooms/${room}/have`), alive) || {}, left = cargo.map((x, i) => ({ ...x, i })).filter(x => !got[x.i]); on(cargo.length - left.length);
     while (left.length && alive()) {
-      const c = near(); left.sort((a, b) => Math.abs(a - c) - Math.abs(b - c)); const n = left.shift(), b = await lesson.blob(n); if (!b) continue; const d = await textOf(b);
-      await again(() => store.big.set(`rooms/${room}/page/${n}`, d), alive); if (!alive()) return; await store.set(`rooms/${room}/have/${n}`, 1); on(lesson.count - left.length);
+      const c = near(); left.sort((a, b) => Math.abs(a.n - c) - Math.abs(b.n - c)); const x = left.shift(), b = await x.get(); if (!b) continue; const d = await textOf(b);
+      await again(() => store.big.set(`rooms/${room}/page/${x.i}`, d), alive); if (!alive()) return; await store.set(`rooms/${room}/have/${x.i}`, 1); on(cargo.length - left.length);
     }
   } catch (e) { if (alive()) console.warn('[칠판에 보내기]', e); }
 }
@@ -38,24 +38,20 @@ export function borrow(store, room) {
   return { ready: n => have.has(n), close() { alive = false; off(); }, async take(n) { await come(n).p; return again(() => pic(store, room, n), () => alive); } };
 }
 
-// m: { title, count, light, names } · src: { take(쪽)→그림, ready(쪽), close() }
+// m: { title, count, light, names } · src: { take(쪽)→그림 }
 export function deck(id, m, src) {
   const blobs = new Map(); let stop = false;
   const blob = n => { if (!blobs.has(n)) blobs.set(n, src.take(n).then(b => { if (!b) blobs.delete(n); return b; }, e => { blobs.delete(n); throw e; })); return blobs.get(n); };
   return {
     id, blob, get title() { return m.title; }, count: m.count, light: !!m.light, deck: true, credit: '', text: [], show: () => 0,
     dur: Array(m.count).fill(.35), names: m.names ? m.names.split(',').map(x => `${parseInt(x)}쪽${x.endsWith('a') ? ' 위' : x.endsWith('b') ? ' 아래' : ''}`) : Array.from({ length: m.count }, (_, i) => `${i + 1}쪽`),
-    close() { stop = true; if (src.close) src.close(); blobs.clear(); },
-    async all(near) {                                        // 지금 쪽에서 가까운 것부터 모두 받아 둔다
-      const left = [...Array(m.count).keys()];
-      while (left.length && !stop) { const c = near(); left.sort((a, b) => Math.abs(a - c) - Math.abs(b - c)); const i = src.ready ? left.findIndex(src.ready) : 0; if (i < 0) await rest(120); else await blob(left.splice(i, 1)[0]).catch(() => {}); }
-    },
+    close() { stop = true; blobs.clear(); },
     async create(g, small) {                                        // 그림은 가까운 몇 쪽만 펼쳐 든다. 다 펼치면 아이패드 기억 공간이 모자란다
       const pics = new Map(); let dirty = true;
       const need = n => {
         if (n < 0 || n >= m.count) return Promise.resolve(); let p = pics.get(n); if (p) { pics.delete(n); pics.set(n, p); return p.wait; }
         p = { im: null }; pics.set(n, p); while (pics.size > (small ? 2 : 5)) { const [k, old] = pics.entries().next().value; pics.delete(k); if (old.url) URL.revokeObjectURL(old.url); }
-        p.wait = blob(n).then(async b => { if (!b) throw new Error('없는 쪽'); const im = new Image(); im.src = p.url = URL.createObjectURL(b); await im.decode(); p.im = im; dirty = true; }).catch(() => { pics.delete(n); if (!stop) setTimeout(() => { dirty = true; }, 3000); });
+        p.wait = blob(n).then(async b => { if (!b) throw new Error('없는 쪽'); if (pics.get(n) !== p) return; const im = new Image(); im.src = p.url = URL.createObjectURL(b); await im.decode(); p.im = im; dirty = true; }).catch(() => { if (pics.get(n) === p) pics.delete(n); if (!stop) setTimeout(() => { dirty = true; }, 3000); });
         return p.wait;
       };
       const page = (n, a) => {
@@ -65,7 +61,7 @@ export function deck(id, m, src) {
         g.globalAlpha = 1;
       };
       return {
-        need, fresh: () => dirty, ready: Promise.resolve(),
+        need, fresh: () => dirty, ready: Promise.resolve(), rest() { for (const p of pics.values()) if (p.url) URL.revokeObjectURL(p.url); pics.clear(); },
         draw(u) { const n = Math.floor(u + 1e-6), t = u - n; dirty = false; page(n, 1); if (t > 1e-3) page(n + 1, t * t * (3 - 2 * t)); else if (!small) { need(n + 1); need(n - 1); need(n); } }
       };
     }
