@@ -29,7 +29,7 @@ export function checker({ ink, player, pad, board, since, practice }) {
     if (box.hidden) return;
     box.querySelector('dl').innerHTML = rows().map(([k, v, ok]) => `<i class="${ok == null ? 'n' : ok ? 'g' : 'r'}">${ok == null ? '·' : ok ? '✓' : '!'}</i><dt>${k}</dt><dd>${String(v).replace(/</g, '&lt;')}</dd>`).join('');
   };
-  box.innerHTML = `<h2>점검표${practice ? ' (연습 모드)' : ''}</h2><dl></dl><div class="row"><button data-a="copy">결과 복사</button><button data-a="x">닫기</button></div>`;
+  box.innerHTML = `<h2>점검표${practice ? ' (연습 모드)' : ''}</h2><dl></dl><div class="row"><button class="wax" data-a="copy">결과 복사</button><button class="wax" data-a="x">닫기</button></div>`;
   box.onclick = async e => {
     const a = e.target.dataset.a; if (a === 'x') box.hidden = true;
     if (a === 'copy') {

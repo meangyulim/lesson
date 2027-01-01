@@ -18,11 +18,10 @@ export class Desk {
   at(n, shown) { const moved = n !== this.n; this.n = n; this.shown = shown; this.draw(); this.mark(moved); }
   draw() {
     if (!this.lesson) return; const n = this.n + 1, end = n >= this.lesson.count, t = this.notes[this.n];
-    $('#next').disabled = end; $('#next b').textContent = end ? '마지막 쪽' : `다음: ${this.names[n]}`; this.small.style.visibility = end ? 'hidden' : '';
+    $('#next').disabled = end; $('#next b').textContent = end ? '마지막 쪽' : '다음'; $('#next').setAttribute('aria-label', end ? '마지막 쪽' : `다음 쪽: ${this.names[n]}`); this.small.style.visibility = end ? 'hidden' : '';
     if (!end) this.th.paint(this.small, n, this.book.at(n));
-    $('#note').innerHTML = t ? `<span>${esc(t)}</span>` : '<em>이 쪽의 대본을 쓰려면 누르세요. 칠판에는 나오지 않습니다.</em>'; $('#note').scrollTop = 0;
+    $('#note').innerHTML = t ? `<span>${esc(t)}</span>` : '<em>이 쪽의 대본 쓰기</em>'; $('#note').scrollTop = 0;
   }
-  shots(box) { box.innerHTML = ''; for (let i = 0; i < Math.min(3, this.lesson.count); i++) { const h = document.createElement('span'); h.className = 'hole'; const e = this.th.make(); h.append(e); box.append(h); this.th.paint(e, i, []); } }
   /* 전체 쪽 목록. 눈에 보이는 쪽만 그려서 쪽이 많아도 가볍다 */
   list() {
     const box = $('#pages ol'); if (this.eye) this.eye.disconnect(); box.innerHTML = '';
@@ -43,7 +42,7 @@ export class Desk {
   sized() { if (!this.lesson) return; this.th.fit(this.small); this.items.forEach(x => this.th.fit(x.e)); }
   script(focus = 0) {
     const box = $('#script'), id = this.lesson.id, wait = new Map(); box.hidden = false;
-    box.innerHTML = `<header><h2>대본 · ${esc(this.lesson.title)}</h2><span id="sv">선생님만 볼 수 있습니다. 칠판에는 나오지 않습니다.</span><button data-a="x">닫기</button></header>
+    box.innerHTML = `<header><h2>${esc(this.lesson.title)} 대본</h2><span id="sv">선생님만 볼 수 있습니다. 칠판에는 나오지 않습니다.</span><span class="gap"></span><button class="main" data-a="x">닫기</button></header>
       <div class="list">${this.names.map((t, i) => `<label><b>${i + 1}. ${esc(t)}</b><textarea data-n="${i}" rows="5" spellcheck="false" placeholder="이 장면에서 할 말">${esc(this.notes[i] || '')}</textarea></label>`).join('')}</div>`;
     const say = t => { const e = $('#sv'); if (e) e.textContent = t; };
     const save = async i => { const f = wait.get(i); if (!f) return; clearTimeout(f.t); wait.delete(i); try { await this.sh.setNote(id, i, f.v); if (!wait.size) say('저장했습니다.'); } catch { say('저장하지 못했습니다. 인터넷을 확인해 주세요.'); wait.set(i, { ...f, t: 0 }); } };

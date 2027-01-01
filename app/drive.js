@@ -21,7 +21,7 @@ const json = o => ({ headers: { 'Content-Type': 'application/json; charset=UTF-8
 
 // ask(): 구글 창을 띄워 열쇠를 받아 온다
 export function openDrive({ ask, http = (...a) => fetch(...a), box = sessionStorage, now = Date.now, pause = ms => new Promise(r => setTimeout(r, ms)) }) {
-  const dirs = new Map(); let key = null; try { key = JSON.parse(box.getItem(KEY)); } catch { /* 처음 */ }
+  const dirs = new Map(); let key = null, asking = null; try { key = JSON.parse(box.getItem(KEY)); } catch { /* 처음 */ }
   const on = () => !!key && key.until > now(), forget = () => { key = null; dirs.clear(); box.removeItem(KEY); };
 
   async function call(path, o = {}, tries = 4) {
@@ -54,17 +54,29 @@ export function openDrive({ ask, http = (...a) => fetch(...a), box = sessionStor
   const root = () => dir('root', '수업 자료'), notes = c => dir('ink:' + c.key, c.name, () => dir('ink', '필기', root));
   // 폴더를 그 사이 지웠으면 새로 만들어 한 번 더 넣는다
   const into = async (where, blob, meta) => { for (let i = 0; ; i++) try { return await send(blob, { ...meta, parents: [await where()] }); } catch (e) { if (i || !is(e, 'gone')) throw e; dirs.clear(); } };
-  const get = async id => (await call(`drive/v3/files/${id}?alt=media`)).blob();
+  const get = async id => (await call(`drive/v3/files/${id}?alt=media`)).blob(), print = async id => (await call(`drive/v3/files/${id}/export?mimeType=application/pdf`)).blob();
+  const use = (v, sec = 3600) => { key = { v, until: now() + sec * 1000 - 200000 }; box.setItem(KEY, JSON.stringify(key)); };
+  const neat = f => ({ id: f.id, name: f.name, kind: f.mimeType === DIR ? 'dir' : f.mimeType === SLIDES ? 'slide' : f.mimeType === 'application/pdf' ? 'pdf' : /powerpoint|presentationml/.test(f.mimeType) ? 'ppt' : 'etc', t: Date.parse(f.modifiedTime) || 0, size: +f.size || 0, tag: (f.appProperties || {}).lesson || '', deck: (f.appProperties || {}).deck || '' });
 
   return {
-    get on() { return on(); }, forget, root, get,
+    get on() { return on(); }, forget, root, get, use,
     // 열쇠가 없으면 구글 창을 띄운다. 단추를 누른 바로 그 순간에 부른다. 앞에 await가 끼면 사파리가 창을 막는다.
-    link: () => on() ? Promise.resolve() : ask().then(v => { if (!v) throw fault('scope'); key = { v, until: now() + 3400000 }; box.setItem(KEY, JSON.stringify(key)); }),
+    // 창이 이미 떠 있으면 그 창을 함께 기다린다.
+    link: () => on() ? Promise.resolve() : asking || (asking = ask().then(v => { if (!v) throw fault('scope'); use(v); }).finally(() => { asking = null; })),
+    // 폴더 안의 것. 이음판이 만들었거나 선생님이 골라 준 파일만 보인다. 폴더가 먼저, 그다음은 새것부터
+    async list(id) {
+      const out = []; let more = '';
+      do { const l = await read('drive/v3/files?' + new URLSearchParams({ q: `'${id}' in parents and trashed=false`, fields: 'nextPageToken,files(id,name,mimeType,modifiedTime,size,appProperties)', orderBy: 'folder,modifiedTime desc', pageSize: '200', ...(more ? { pageToken: more } : {}) })); out.push(...l.files.map(neat)); more = l.nextPageToken; } while (more);
+      return out;
+    },
+    there: id => read(`drive/v3/files/${id}?fields=id,trashed`).then(f => !f.trashed, e => { if (is(e, 'gone')) return false; throw e; }),      // 지우지 않고 그대로 있는지
+    info: async id => neat(await read(`drive/v3/files/${id}?fields=id,name,mimeType,modifiedTime,size,appProperties`)),
     put: (blob, name, deck) => into(root, blob, { name, appProperties: { lesson: 'deck', deck } }),      // 원본을 「수업 자료」에 둔다 → 파일 번호
+    print,                                                   // 구글 슬라이드는 바로 PDF로 받는다
     async toPdf(id, name) {                                  // PPT → 구글 슬라이드로 잠깐 바꿨다가 PDF로 받는다. 잠깐 만든 것은 바로 지운다
       const as = { name: name + ' (바꾸는 중)', mimeType: SLIDES }; let t;
       try { t = (await read(`drive/v3/files/${id}/copy?fields=id`, { method: 'POST', ...json(as) })).id; } catch (e) { if (!is(e, 'etc')) throw e; t = await send(await get(id), as); }
-      try { return await (await call(`drive/v3/files/${t}/export?mimeType=application/pdf`)).blob(); } finally { call('drive/v3/files/' + t, { method: 'DELETE' }).catch(() => {}); }
+      try { return await print(t); } finally { call('drive/v3/files/' + t, { method: 'DELETE' }).catch(() => {}); }
     },
     drop: id => call('drive/v3/files/' + id, { method: 'PATCH', ...json({ trashed: true }) }).catch(e => { if (!is(e, 'gone')) throw e; }),      // 휴지통으로 옮긴다. 30일 안에는 되살릴 수 있다
     async keep(blob, name, c, old) {                         // 필기 PDF를 반 폴더에. old가 있으면 그 파일을 새것으로 바꾼다

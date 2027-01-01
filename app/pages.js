@@ -32,6 +32,11 @@ async function picture(doc, name, cv) {                         // 한 쪽을 �
   page.cleanup(); return { b, light: l / 144 > 140 };
 }
 
+// 쪽 하나를 캔버스에. 넣기 전에 첫 쪽을 보여 줄 때와 드라이브의 PDF를 볼 때 쓴다
+export async function leaf(doc, n, w, cv = document.createElement('canvas')) {
+  const page = await doc.getPage(n), v = page.getViewport({ scale: w / page.getViewport({ scale: 1 }).width }); cv.width = Math.round(v.width); cv.height = Math.round(v.height); await page.render({ canvasContext: cv.getContext('2d'), viewport: v }).promise; page.cleanup(); return cv;
+}
+
 // put(번호, 그림): 둘 곳 · on(끝낸 쪽, 전체 쪽) · ask(): 그만두라고 했는지. 돌려주는 것: { count, light, size, names } 또는 null(그만둠)
 export async function draw({ doc, list, put, on, ask }) {
   const cv = document.createElement('canvas'), count = list.length; let size = 0, light = 0;

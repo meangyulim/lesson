@@ -8,3 +8,8 @@ export const FIREBASE = {
   projectId: 'meangyulim-lesson',
   appId: '1:1078788297419:web:c9b616bd4d1b51bec4c14e'
 };
+
+// 「내 드라이브에서 가져오기」에 쓰는 구글 로그인 창의 번호(OAuth 클라이언트 ID). 공개돼도 되는 값이다.
+// 구글 클라우드에서 Google Picker API를 켜고, 이 클라이언트의 「승인된 리디렉션 URI」에 https://meangyulim.github.io/lesson/pick.html 을 넣은 뒤에 적는다.
+// 비어 있으면 그 단추가 나오지 않는다.
+export const PICK = '';

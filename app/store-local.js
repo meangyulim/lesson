@@ -28,6 +28,7 @@ export async function open(role) {
     login: who,
     logout: async () => {},
     drive: async () => '연습 열쇠',
+    pick: () => ({ done: Promise.resolve().then(() => { const f = parse(FILES, []).find(x => !x.trashed && !x.appProperties && !x.mimeType.endsWith('folder')); if (!f) throw Object.assign(new Error('pick'), { say: '연습 모드의 드라이브에는 고를 파일이 없습니다.' }); return { id: f.id, token: '연습 열쇠', left: 3600 }; }), stop() {} }),
     now: () => Date.now(),
     get: async p => getAt(tree, p),
     set: (p, v) => write([[p, v]]),

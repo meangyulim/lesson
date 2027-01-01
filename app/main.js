@@ -12,6 +12,7 @@ import { openDrive } from './drive.js';
 import { openStock } from './stock.js';
 import { crew } from './crew.js';
 import { Link } from './link.js';
+import { pick, ready as canPick } from './pick.js';
 import { icon } from './icons.js';
 import { card, show, say, hide, enter, settled, board as codeCard, esc } from './pair.js';
 import { checker } from './check.js';
@@ -72,37 +73,38 @@ async function startBoard() {
 
 /* ═════════ 아이패드: 발표자 화면 ═════════ */
 async function startPad() {
-  const body = document.body; body.className = 'pad idle'; const book = new Book('lesson:ink'); player.fine = 1.1; player.idle = 45; paper(book); awake();
+  const body = document.body, art = n => `<img src="app/art/chalk-${n}.webp" alt="">`; body.className = 'pad idle'; $('meta[name=theme-color]').content = '#FFFFFF'; const book = new Book('lesson:ink'); player.fine = 1.1; player.idle = 45; paper(book); awake();
   say('여는 중입니다', '');
   const t = slow(() => say('아직 연결되지 않았습니다', BLOCKED, true), 12000);
-  const fail = e => { clearTimeout(t); $('#home').hidden = true; show(`<h1>연결하지 못했습니다</h1><p class="bad">${esc(why(e))}</p><button class="soft">다시 시도</button>`); card.onclick = e => { if (e.target.closest('button')) location.reload(); }; };
+  const fail = e => { clearTimeout(t); $('#home').hidden = true; show(`${art('lost')}<h1>연결하지 못했습니다</h1><p class="bad">${esc(why(e))}</p><button class="main">다시 시도</button>`); card.onclick = e => { if (e.target.closest('button')) location.reload(); }; };
   let store, me, list;
   try { store = await open('pad'); me = await store.teacher(); list = await lessons; } catch (e) { return fail(e); }
   clearTimeout(t);
   while (!me || !me.ok) me = await (me ? askRegister(store, me) : askLogin(store));
 
-  const sh = shelf(store, me.uid), drive = openDrive({ ask: () => store.drive(), http: store.http }), stock = openStock({ store, uid: me.uid, sh, drive, find: id => player.find(id), why }), mine = memo(localStorage, 'lesson:pad'), set = memo(localStorage, 'lesson:set');
+  const sh = shelf(store, me.uid), drive = openDrive({ ask: () => store.drive(), http: store.http }), stock = openStock({ store, uid: me.uid, sh, drive, find: id => player.find(id), why, pick: store.pick || (canPick ? () => pick(me.mail) : null) }), mine = memo(localStorage, 'lesson:pad'), set = memo(localStorage, 'lesson:set');
   let room = null, sent = -1, lending = null;                  // room: 여는 중이거나 열린 수업. sent: 칠판에 보낸 쪽 수
   player.deck = async id => { const m = await sh.deck(id); if (!m) throw Object.assign(new Error('deck'), { code: 'lesson/deck' }); return deck(id, m, { take: async n => await stock.here.get(id, n) || (room ? pic(store, room, n).catch(() => null) : null) }); };
   // 넣은 자료로 수업할 때, 칠판이 붙어 있는 동안 쪽 그림을 보내 준다
   const share = () => { const p = pad, l = player.lesson; if (!p || !state || lending || !l || !l.deck) return; lending = lend({ store, room: p.room, lesson: l, near: () => p.scene, alive: () => pad === p && !!state, on: n => { sent = n; status(); } }).finally(() => { lending = null; if (pad && pad !== p) share(); }); };
   const logout = async () => { try { for (const id of (await stock.here.all()).keys()) await stock.here.drop(id); } catch { /* 저장이 막힌 브라우저 */ } drive.forget(); book.reset(); book.write(); mine.set(null); await store.logout().catch(() => {}); location.reload(); };
   const dev = localStorage.getItem('lesson:dev') || 'd' + Math.random().toString(36).slice(2, 10); localStorage.setItem('lesson:dev', dev);
-  const opt = { desk: true, wall: true, pages: innerWidth > 1000, side: 'left', ...set.get() }, tool = kit();
+  const opt = { wall: true, pages: false, side: 'left', ...set.get() }, tool = kit();
   let pad = null, now = null, state = null, since = 0, up = false, sees = { n: 0, hold: false, off: false }, leave = () => {};
-  $('#bHome').innerHTML = icon('left') + '수업'; $('#pv').innerHTML = icon('left', 26); $('#nx').innerHTML = icon('right', 26); $('#bMore').innerHTML = icon('more'); $('#pages [data-a=x]').innerHTML = icon('x', 18); fullscreen($('#bFull'));
+  $('#pv').innerHTML = icon('left', 30); $('#nx').innerHTML = icon('right', 30); $('#bMore').innerHTML = icon('more', 26); $('#bPages').innerHTML = icon('pages', 25); $('#pages [data-a=x]').innerHTML = icon('x', 18); fullscreen($('#bFull'));
 
-  /* 화면 나누기: 위에 도구, 옆에 전체 쪽, 가운데 장면, 아래에 쪽과 대본 */
+  /* 화면 나누기: 위에 쓰는 것, 옆에 전체 쪽, 가운데 장면, 아래에 쪽·대본·칠판 */
   const bars = () => {
-    body.classList.toggle('desk', opt.desk); body.classList.toggle('idle', !pad); body.classList.toggle('pages', !!pad && opt.pages); body.classList.toggle('flip', opt.side === 'right'); $('#pages').hidden = !pad || !opt.pages;
-    const side = $('#pages').offsetWidth, top = $('#nav').offsetHeight + $('#tools').offsetHeight, room = innerHeight - top - (innerWidth - side) * 9 / 16, h = Math.round(opt.desk ? Math.min(250, Math.max(118, room)) : Math.min(72, Math.max(52, room)));
-    body.style.setProperty('--foot', h + 'px'); player.pad = { top, bottom: pad ? h : 0, left: opt.side === 'left' ? side : 0, right: opt.side === 'right' ? side : 0 }; player.fit(); $('#bNote').classList.toggle('on', opt.desk); $('#bPages').classList.toggle('on', opt.pages);
+    body.classList.toggle('idle', !pad); body.classList.toggle('pages', !!pad && opt.pages); body.classList.toggle('flip', opt.side === 'right'); $('#pages').hidden = !pad || !opt.pages;
+    const side = $('#pages').offsetWidth, top = $('#nav').offsetHeight, two = innerWidth <= 1010, least = innerHeight <= 480 ? 60 : two ? 148 : 86, edge = parseFloat(getComputedStyle($('#foot')).paddingBottom) || 0, room = innerHeight - top - (innerWidth - side) * 9 / 16, h = Math.round(edge + Math.min(300, Math.max(least, room - edge)));
+    body.style.setProperty('--foot', h + 'px'); body.classList.toggle('roomy', h - edge > 130); player.pad = { top, bottom: pad ? h : 0, left: opt.side === 'left' ? side : 0, right: opt.side === 'right' ? side : 0 }; player.fit(); $('#bPages').classList.toggle('on', opt.pages);
     $('#pages [data-a=side]').textContent = opt.side === 'left' ? '오른쪽에 두기' : '왼쪽에 두기'; desk.sized(); picked(ink.sel);
   };
+  // 아이패드와 칠판을 잇는 노란 선. 붙으면 그어지고, 끊기면 끊어진다
   const status = () => {
-    const live = !!(state && state.live), all = player.lesson ? player.lesson.count : 0, text = live && sent >= 0 && sent < all ? `칠판에 자료를 보내는 중 ${sent} / ${all}` : sees.off ? '칠판을 가려 두었습니다' : sees.hold ? `칠판은 ${sees.n + 1}쪽에 있습니다` : '', st = $('#st');
-    st.className = !up ? 'cut' : live ? 'ok' : state ? 'cut' : ''; st.innerHTML = icon('board') + `<span>${!up ? '인터넷 끊김' : live ? '연결됨' : state ? '칠판 끊김' : '칠판 연결'}</span>`;
-    body.classList.toggle('solo', !state); $('#who b').textContent = now ? now.name : ''; const s = $('#who span'); s.textContent = text || (player.lesson ? player.lesson.title : ''); s.className = text && !text.startsWith('칠판에 자료') ? 'warn' : '';
+    const live = !!(state && state.live), all = player.lesson ? player.lesson.count : 0, st = $('#st');
+    st.className = !up ? 'cut' : live ? 'ok' : state ? 'cut' : ''; st.querySelector('span').textContent = !up ? '인터넷 끊김' : live ? '연결됨' : state ? '칠판 끊김' : '칠판 연결';
+    body.classList.toggle('solo', !state); body.classList.toggle('hold', sees.hold); $('#who').textContent = live && sent >= 0 && sent < all ? `칠판에 자료를 보내는 중 ${sent} / ${all}` : sees.off ? '칠판을 가려 두었습니다' : sees.hold ? `칠판은 ${sees.n + 1}쪽에 있습니다` : '';
     $('#bPeek').textContent = sees.hold ? '그만 보기' : '먼저 보기'; $('#bSend').hidden = !sees.hold; $('#bOff').textContent = sees.off ? '다시 보이기' : '가리기'; $('#bOff').classList.toggle('on', sees.off);
     link.state({ live, ms: state && state.ms, wall: opt.wall });
   };
@@ -132,34 +134,35 @@ async function startPad() {
     board(b) { const was = state && state.live; state = b; if (b && b.live && !since) since = Date.now(); if (b && b.live && !was) link.shut(); if (!b || !b.live) ink.setLive([]); status(); share(); },
     live: l => ink.setLive(l),
     up(v) { up = v; status(); },
-    fail(e) { console.warn('[연결]', e); $('#who span').textContent = why(e); $('#who span').className = 'warn'; },
-    gone() { leave('다른 기기에서 수업을 열었습니다'); }
+    fail(e) { console.warn('[연결]', e); $('#who').textContent = why(e); },
+    gone() { leave({ word: '다른 기기에서 수업을 열었습니다' }); }
   };
   const quiet = { scene() {}, show() {}, board() {}, live() {}, up() {}, fail() {}, gone() {} };
 
   /* 단추 */
-  const more = $('#more'), menu = () => { more.innerHTML = `<label class="flip"><span>손가락으로도 쓰기<small>끄면 펜으로만 써집니다</small></span><input type="checkbox" role="switch" data-f="finger" ${tool.finger ? 'checked' : ''}></label><label class="flip"><span>두 손가락으로 확대</span><input type="checkbox" role="switch" data-f="zoom" ${tool.zoom ? 'checked' : ''}></label><button data-a="check">점검표</button><button data-a="end">수업 끝내기</button>`; };
+  const more = $('#more'), menu = () => { more.innerHTML = `<label class="set"><span>손가락으로도 쓰기<small>끄면 펜으로만 써집니다</small></span><input type="checkbox" role="switch" data-f="finger" ${tool.finger ? 'checked' : ''}></label><label class="set"><span>두 손가락으로 확대</span><input type="checkbox" role="switch" data-f="zoom" ${tool.zoom ? 'checked' : ''}></label><button data-a="check">점검표</button><button data-a="end">수업 끝내기</button>`; };
+  const ask = (h, text, acts, on) => { show(`<div><h1>${h}</h1><p>${text}</p><div class="row">${acts}</div></div>`, 'ask'); card.onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; hide(); on(b.dataset.a); }; };
   const finish = async () => {
-    if (!up) { show('<h1>인터넷이 끊겨 있습니다</h1><p>글씨는 이 기기에 남아 있습니다. 다시 붙은 뒤에 눌러 주세요.</p><button class="soft">닫기</button>'); card.onclick = e => { if (e.target.closest('button')) hide(); }; return; }
-    ink.flush(); try { await pad.end(); leave(); } catch (e) { fail(e); }
+    if (!up) return ask('인터넷이 끊겨 있습니다', '글씨는 이 기기에 남아 있습니다. 다시 붙은 뒤에 끝내 주세요.', '<button class="main" data-a="x">알겠습니다</button>', () => {});
+    ink.flush(); const c = book.all().length; if (c && sh.tied) stock.warm();      // 드라이브에 보관할 것이 있는데 열쇠가 끝났으면, 누른 지금 구글 창을 띄운다
+    try { await pad.end(); leave({ c }); } catch (e) { fail(e); }
   };
   const quit = () => {                                       // 칠판이 붙어 있을 때만 한 번 묻는다. 글씨는 이미 저장되어 있다
     if (!state || !state.live) return finish();
-    show(`<h1>수업을 끝낼까요?</h1><p>${esc(now.name)}에서 쓴 글씨는 저장되어 있습니다. 칠판은 처음 화면으로 돌아갑니다.</p><div class="row"><button class="soft" data-a="no">계속하기</button><button class="soft main" data-a="yes">끝내기</button></div>`);
-    card.onclick = e => { const a = (e.target.closest('[data-a]') || {}).dataset; if (!a) return; hide(); if (a.a === 'yes') finish(); };
+    ask('수업을 끝낼까요?', `${esc(now.name)}에서 쓴 글씨는 저장되어 있습니다. 칠판은 처음 화면으로 돌아갑니다.`, '<button class="soft" data-a="no">계속하기</button><button class="main" data-a="yes">끝내기</button>', a => { if (a === 'yes') finish(); });
   };
   const toggle = checker({ ink, player, pad: () => pad, board: () => state, since: () => since, practice });
   $('#bHome').onclick = quit; $('#pv').onclick = () => move(-1); $('#nx').onclick = () => move(1); $('#st').onclick = () => $('#link').hidden ? link.open($('#st')) : link.shut();
   $('#bPeek').onclick = () => { ink.flush(); pad.peek(!sees.hold); }; $('#bSend').onclick = () => { ink.flush(); pad.send(); }; $('#bOff').onclick = () => pad.hide(!sees.off);
   const pages = o => { ink.flush(); if (player.zoom.k > 1) { player.look({ k: 1, x: 0, y: 0 }, true); $('#bZoom').hidden = true; } Object.assign(opt, o); set.set(opt); bars(); desk.mark(true); };
-  $('#bPages').onclick = () => pages({ pages: !opt.pages }); $('#pages [data-a=x]').onclick = () => pages({ pages: false }); $('#pages [data-a=side]').onclick = () => pages({ side: opt.side === 'left' ? 'right' : 'left' }); $('#bNote').onclick = () => { opt.desk = !opt.desk; set.set(opt); bars(); desk.draw(); };
+  $('#bPages').onclick = () => pages({ pages: !opt.pages }); $('#pages [data-a=x]').onclick = () => pages({ pages: false }); $('#pages [data-a=side]').onclick = () => pages({ side: opt.side === 'left' ? 'right' : 'left' });
   $('#bZoom').onclick = () => { player.look({ k: 1, x: 0, y: 0 }, true); $('#bZoom').hidden = true; picked(ink.sel); };
   $('#bMore').onclick = () => { menu(); more.hidden = !more.hidden; };
   more.addEventListener('change', e => { tool[e.target.dataset.f] = e.target.checked; keep(tool); });
   more.addEventListener('click', e => { const a = e.target.dataset.a; if (!a) return; more.hidden = true; a === 'check' ? toggle() : quit(); });
   addEventListener('pointerdown', e => { for (const [p, b] of [[more, '#bMore'], [link.box, '#st']]) if (!p.hidden && !p.contains(e.target) && !e.target.closest(b)) p.hidden = true; }, true);
   addEventListener('keydown', e => {
-    if (!pad || !card.hidden || /^(INPUT|TEXTAREA)$/.test(e.target.tagName) || !$('#script').hidden || !link.box.hidden) return;
+    if (!pad || !card.hidden || /^(INPUT|TEXTAREA)$/.test(e.target.tagName) || !$('#script').hidden || !$('#view').hidden || !link.box.hidden) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? ink.redo() : ink.undo(); }
     else if (e.key === 'ArrowRight' || e.key === 'PageDown') move(1); else if (e.key === 'ArrowLeft' || e.key === 'PageUp') move(-1); else if ((e.key === 'Delete' || e.key === 'Backspace') && ink.sel) ink.selDrop();
   });
@@ -171,7 +174,7 @@ async function startPad() {
 
   /* 수업 고르기 → 수업 → 끝나면 다시 고르기 */
   const script = async id => { try { await desk.open(await player.load(id)); desk.script(0); } catch (e) { fail(e); } };
-  const shots = async (id, box) => { try { await desk.open(await player.load(id)); if (box.isConnected) desk.shots(box); } catch { /* 그림 없이도 고를 수 있다 */ } };
+  const ready = async id => { try { await desk.open(await player.load(id)); } catch { /* 고른 뒤에 다시 받는다 */ } };      // 고르는 동안 미리 받아 두어 바로 열리게 한다
   async function start(s) {
     if (s.close) {                                           // 끝내지 않은 앞 수업을 먼저 마무리한다. 이 기기의 글씨가 덜 갔으면 마저 보낸다
       const old = mine.get();
@@ -181,31 +184,32 @@ async function startPad() {
     room = s.room || null; sent = -1; const l = await player.load(s.lesson); await desk.open(l); if (l.deck) s.deck = { title: l.title, count: l.count, light: l.light, ...((await sh.deck(s.lesson)).names ? { names: (await sh.deck(s.lesson)).names } : {}) }; ground(tool, !!l.light); keep(tool);
     if (s.fresh) await sh.clear(s.lesson, s.key); else if (!s.room) s.ink = await sh.ink(s.lesson, s.key);
     if (!s.room && !(s.ink || []).length && s.key !== 'prep') s.ink = await sh.seed(s.lesson);                       // 새로 여는 반은 「수업 준비」에서 쓴 글씨로 시작한다
-    ink.forget(); since = 0; state = null; now = s; s.wall = opt.wall; if (!l.count || s.n >= l.count) s.n = 0;
+    ink.forget(); since = 0; state = null; now = s; $('#bHome').innerHTML = `${icon('left', 28)}<b>${esc(s.name)}</b>`; s.wall = opt.wall; if (!l.count || s.n >= l.count) s.n = 0;
     pad = await openPad(store, me, s, book, mine, on);
     room = pad.room; bars(); player.jump(pad.scene); page(pad.scene); status(); share();
   }
   await settled;
-  for (let auto = true, word = '', last = null; ; auto = false) {
-    let s; hide(); try { s = await choose({ sh, lessons: list, memo: mine, dev, auto, practice, script, shots, stock, crew: crew(store, me), me, last, logout }); } catch (e) { return fail(e); }
+  for (let auto = true, last = null; ; auto = false) {
+    let s; hide(); try { s = await choose({ sh, lessons: list, memo: mine, dev, auto, practice, script, ready, stock, crew: crew(store, me), me, last, logout }); } catch (e) { return fail(e); }
     say('여는 중입니다', '');
     const over = new Promise(ok => { leave = ok; });
     try { await start(s); } catch (e) { pad = null; if (e.code === 'lesson/gone' || e.code === 'lesson/deck') { if (s.room) await sh.forget(s); continue; } return fail(e); }
-    hide(); word = await over; pad = null; now = null; state = null; room = null; last = word ? null : { lesson: s.lesson, key: s.key, name: s.name }; bars(); ink.pick(null); ink.setLive([]); for (const x of ['#script', '#check', '#more', '#pop', '#link']) $(x).hidden = true;
-    if (word) await new Promise(ok => { show(`<h1>${esc(word)}</h1><p>여기서 쓴 글씨는 저장되어 있습니다.</p><button class="soft">수업 고르기로</button>`); card.onclick = e => { if (e.target.closest('button')) ok(); }; });
+    hide(); const { word, c } = await over; pad = null; now = null; state = null; room = null; last = word ? null : { lesson: s.lesson, key: s.key, name: s.name, c }; bars(); ink.pick(null); ink.setLive([]); for (const x of ['#script', '#check', '#more', '#pop', '#link', '#view']) $(x).hidden = true;
+    if (word) await new Promise(ok => { show(`${art('rest')}<h1>${esc(word)}</h1><p>여기서 쓴 글씨는 저장되어 있습니다.</p><button class="main">수업 고르기로</button>`); card.onclick = e => { if (e.target.closest('button')) ok(); }; });
   }
 }
+const CHUM = '<img src="app/art/chalk-carry.webp" alt="">';
 function askLogin(store) {
   return new Promise(done => {
-    show(`<h1>선생님 로그인</h1><p>처음 한 번만 하면 됩니다.</p><p class="bad" id="msg"></p><button class="soft main" data-a="go">구글로 로그인</button>`);
+    show(`${CHUM}<h1>선생님 로그인</h1><p>처음 한 번만 하면 됩니다.</p><p class="bad" id="msg"></p><button class="main" data-a="go">구글로 로그인</button>`);
     card.onclick = e => { if (!e.target.closest('[data-a]')) return; store.login().then(done, x => { card.querySelector('#msg').textContent = why(x); }); };   // 누른 순간 바로 연다
   });
 }
 function askRegister(store, me) {                             // 처음 온 선생님: 신청하고 기다린다. 허용되면 저절로 넘어간다
   return new Promise(done => {
     const c = crew(store, me); let asked = null, off = () => {}; const end = v => { off(); done(v); };
-    const draw = bad => show(`${asked ? `<h1>신청했습니다</h1><p>관리하는 선생님이 허용하면 이 화면이 저절로 넘어갑니다. 창을 닫아도 신청은 남아 있습니다.</p>` : `<h1>사용 신청</h1><p>${esc(me.name)} 선생님, 신청하시면 관리하는 선생님께 이름과 메일 주소(${esc(me.mail)})가 전해집니다. 허용되면 바로 쓸 수 있습니다.</p>`}<p class="bad">${esc(bad || '')}</p>
-      <div class="row">${asked ? '<button class="soft" data-a="back">신청 취소</button>' : '<button class="soft main" data-a="ask">신청하기</button>'}<button class="soft" data-a="out">다른 계정으로</button></div>`);
+    const draw = bad => show(`${CHUM}${asked ? `<h1>신청했습니다</h1><p>관리하는 선생님이 허용하면 이 화면이 저절로 넘어갑니다. 창을 닫아도 신청은 남아 있습니다.</p>` : `<h1>사용 신청</h1><p>${esc(me.name)} 선생님, 신청하시면 관리하는 선생님께 이름과 메일 주소(${esc(me.mail)})가 전해집니다. 허용되면 바로 쓸 수 있습니다.</p>`}<p class="bad">${esc(bad || '')}</p>
+      <div class="row">${asked ? '<button class="soft" data-a="back">신청 취소</button>' : '<button class="main" data-a="ask">신청하기</button>'}<button class="soft" data-a="out">다른 계정으로</button></div>`);
     card.onclick = async e => {
       const b = e.target.closest('[data-a]'), a = b && b.dataset.a; if (!a) return; b.disabled = true;
       try { if (a === 'out') { await store.logout(); return end(null); } await (a === 'ask' ? c.ask() : c.back()); asked = a === 'ask'; draw(); } catch (x) { draw(why(x)); }

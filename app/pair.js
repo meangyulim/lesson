@@ -2,7 +2,7 @@
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export const card = document.getElementById('card'), front = document.getElementById('front');      // front: 글 뒤에 까는 그림. 장면이 뜨면 함께 걷는다
 export const hide = () => { card.hidden = true; card.innerHTML = ''; front.classList.add('off'); front.classList.remove('stay'); };
-export const show = html => { card.innerHTML = html; card.hidden = false; if (front.classList.contains('off')) { front.querySelectorAll('.done').forEach(s => s.classList.remove('done')); front.classList.remove('off'); } };      // 다시 뜰 때마다 선을 새로 긋는다
+export const show = (html, cls = '') => { card.className = cls; card.innerHTML = html; card.hidden = false; if (cls) return; if (front.classList.contains('off')) { front.querySelectorAll('.done').forEach(s => s.classList.remove('done')); front.classList.remove('off'); } };      // 다시 뜰 때마다 선을 새로 긋는다
 front.addEventListener('animationend', e => { if (e.animationName === 'go') e.target.closest('svg').classList.add('done'); });      // 다 그은 뒤에는 온전한 선을 그대로 보여 준다
 
 // 처음 화면에서 고르면 그림 속 칠판(또는 아이패드)이 커져서 화면을 채운다. 숫자는 그림 크기를 1로 본 자리다
