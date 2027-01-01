@@ -50,9 +50,9 @@ async function startBoard() {
       clearTimeout(t); const hold = borrow(store, room); let l; try { l = await player.load(room, () => weave(m.lesson, '', listed(m), p => ({ take: n => hold.take(p.box + n), ready: n => hold.ready(p.box + n), close: hold.close }))); } catch (e) { hold.close(); say('자료를 불러오지 못했습니다', '아이패드에서 칠판을 떼었다가 다시 연결해 주세요.', true); throw e; }
       l.all(() => player.go); live.set(l); ink.book.reset(); ink.forget(); inside = jump = true; hide(); return l.count; },
     act: (i, v) => v ? live.log(i, v) : live.redo(i),
-    scene(n, off) {
+    scene(n, off, cut) {
       if (n !== player.go) ink.flush();
-      if (jump || body.classList.contains('off')) { jump = false; player.jump(n); } else player.to(n);
+      if (jump || cut || body.classList.contains('off')) { jump = false; player.jump(n); } else player.to(n); if (cut) live.cut(n);
       ground(tool, player.lesson.lit(n)); body.classList.toggle('off', off); drawPal();
     },
     ink: { add: s => ink.book.add(s), remove: i => ink.book.remove(i) },
@@ -98,7 +98,7 @@ async function startPad() {
   const dev = localStorage.getItem('lesson:dev') || 'd' + Math.random().toString(36).slice(2, 10); localStorage.setItem('lesson:dev', dev);
   const opt = { wall: true, pages: false, side: 'left', ...set.get() }, tool = kit();
   let pad = null, now = null, state = null, since = 0, up = false, sees = { n: 0, hold: false, off: false }, leave = () => {}, low = 0;      // low: 아래 칸의 가장 작은 높이
-  $('#pv').innerHTML = icon('left', 30); $('#nx').innerHTML = icon('right', 30); $('#bMore').innerHTML = icon('more', 26); $('#bPages').innerHTML = icon('pages', 25); $('#pages [data-a=x]').innerHTML = icon('x', 18); fullscreen($('#bFull'));
+  $('#pv').innerHTML = icon('left', 30); $('#nx').innerHTML = icon('right', 30); $('#cut').innerHTML = icon('skip', 25); $('#bMore').innerHTML = icon('more', 26); $('#bPages').innerHTML = icon('pages', 25); $('#pages [data-a=x]').innerHTML = icon('x', 18); fullscreen($('#bFull'));
 
   /* 화면 나누기: 위에 쓰는 것, 옆에 전체 쪽, 가운데 장면, 아래에 쪽·대본·칠판 */
   const bars = () => {
@@ -117,8 +117,8 @@ async function startPad() {
   };
   live = new Live(player, { page: n => turn(n), ops: (i, v) => pad && pad.act(i, v), ask: (q, back) => fill(q, back) });
   const page = n => { const lit = player.lesson.lit(n); drawKit.web(!!live.of(n)); if (!!tool.light !== lit) { ground(tool, lit); keep(tool); } $('#no').textContent = `${n + 1} / ${player.lesson.count}`; $('#pv').disabled = n === 0; $('#nx').disabled = n === player.lesson.count - 1; $('#bZoom').hidden = true; desk.at(n, sees.n); drawKit(); };
-  const turn = n => { if (!pad || n < 0 || n >= player.lesson.count || n === pad.scene) return; ink.flush(); if (player.zoom.k > 1) player.look({ k: 1, x: 0, y: 0 }, true); pad.go(n); };
-  const move = d => pad && turn(pad.scene + d);
+  const going = () => player.moving || live.moving(pad.scene), turn = (n, now = false) => { if (!pad || n < 0 || n >= player.lesson.count) return; if (n === pad.scene) return void (now && going() && pad.cut()); ink.flush(); if (player.zoom.k > 1) player.look({ k: 1, x: 0, y: 0 }, true); pad.go(n, now); };
+  const move = d => pad && turn(pad.scene + d), skip = () => { if (!pad) return; if (going()) pad.cut(); else turn(pad.scene + 1, true); };      // skip: 움직이는 중이면 끝 모습으로, 멎어 있으면 움직임 없이 다음 쪽으로
   const desk = new Desk({ book, go: turn, sh }), notes = () => desk.lesson ? (sh.set(desk.lesson.id) || { items: [] }).items.filter(x => x.role === 'me' && x.count) : [];      // notes: 「나만 볼 것」 가운데 넘겨 볼 수 있는 것
   desk.told = () => bars(); desk.see = (id, at) => { const x = notes().find(x => x.id === id); if (x) view({ title: x.title, at, pages: { count: x.count, get: n => stock.here.get(id, n) }, say: () => '이 자료가 이 기기에 없습니다. 수업을 끝낸 뒤 수업 화면에서 자료를 누르면 받을 수 있습니다.' }); };
   const link = new Link($('#link'), { async on(c) { try { return await pad.link(c); } catch (e) { return why(e); } }, off() { link.shut(); pad.unlink().catch(e => on.fail(e)); }, wall(v) { opt.wall = v; set.set(opt); pad.wall(v); status(); } });
@@ -138,7 +138,7 @@ async function startPad() {
   let palm = false; for (const x of [$('#foot'), $('#pages')]) { x.addEventListener('pointerdown', e => { palm = e.pointerType === 'touch' && ink.rest() < 900; }, true); x.addEventListener('click', e => { if (palm) { e.stopPropagation(); e.preventDefault(); palm = false; ink.stat.palm++; } }, true); }
 
   const on = {
-    scene(n) { if (n !== player.go) ink.pick(null); player.to(n); page(n); },
+    scene(n, cut) { if (n !== player.go) ink.pick(null); if (cut) { player.jump(n); live.cut(n); } else player.to(n); page(n); },
     undo: (i, k) => live.back(i, k), show(v) { sees = v; status(); if (player.lesson) desk.at(pad ? pad.scene : player.go, v.n); },
     board(b) { const was = state && state.live; state = b; if (b && b.live && !since) since = Date.now(); if (b && b.live && !was) link.shut(); if (!b || !b.live) ink.setLive([]); status(); share(); },
     live: l => ink.setLive(l),
@@ -169,7 +169,7 @@ async function startPad() {
     ask('수업을 끝낼까요?', `${esc(now.name)}에서 쓴 글씨는 저장되어 있습니다. 칠판은 처음 화면으로 돌아갑니다.`, '<button class="soft" data-a="no">계속하기</button><button class="main" data-a="yes">끝내기</button>', a => { if (a === 'yes') finish(); });
   };
   const toggle = checker({ ink, player, pad: () => pad, board: () => state, since: () => since, practice });
-  $('#bHome').onclick = quit; $('#pv').onclick = () => move(-1); $('#nx').onclick = () => move(1); $('#st').onclick = () => $('#link').hidden ? link.open($('#st')) : link.shut();
+  $('#bHome').onclick = quit; $('#pv').onclick = () => move(-1); $('#nx').onclick = () => move(1); $('#cut').onclick = skip; $('#st').onclick = () => $('#link').hidden ? link.open($('#st')) : link.shut();
   $('#bPeek').onclick = () => { ink.flush(); pad.peek(!sees.hold); }; $('#bSend').onclick = () => { ink.flush(); pad.send(); }; $('#bOff').onclick = () => pad.hide(!sees.off);
   const pages = o => { ink.flush(); if (player.zoom.k > 1) { player.look({ k: 1, x: 0, y: 0 }, true); $('#bZoom').hidden = true; } Object.assign(opt, o); set.set(opt); bars(); desk.mark(true); };
   $('#bPages').onclick = () => pages({ pages: !opt.pages }); $('#pages [data-a=x]').onclick = () => pages({ pages: false }); $('#pages [data-a=side]').onclick = () => pages({ side: opt.side === 'left' ? 'right' : 'left' });
@@ -203,7 +203,7 @@ async function startPad() {
     room = s.room || null; sent = -1; const l = await load(set || { id: s.lesson, title: '' }, m ? lay(listed(m)) : set.board, room); desk.open(l).catch(e => console.warn('[대본]', e)); s.parts = l.parts;
     if (s.fresh) await sh.clear(set, s.key); else if (!s.room) s.ink = await sh.ink(l.parts, s.key);
     if (!s.room && !(s.ink || []).length && s.key !== 'prep') s.ink = await sh.seed(l.parts);                       // 새로 여는 반은 「수업 준비」에서 쓴 글씨로 시작한다
-    ink.forget(); since = 0; state = null; now = s; $('#bHome').innerHTML = `${icon('left', 28)}<b>${esc(s.name)}</b>`; s.wall = opt.wall; if (!l.count || s.n >= l.count) s.n = 0;
+    ink.forget(); since = 0; state = null; now = s; $('#bHome').innerHTML = `${icon('left', 28)}<b>${esc(s.name)}</b>`; s.wall = opt.wall; if (!l.count || s.n >= l.count) s.n = 0; $('#cut').hidden = !l.parts.some(p => p.count > 1 && /html|made/.test(p.kind));      // 넘길 때 움직이는 자료가 있을 때만
     pad = await openPad(store, me, s, book, mine, on); const logs = s.room ? await Promise.all(l.parts.map((p, i) => p.kind === 'html' ? pad.acts(i) : [])) : []; live.set(l); logs.forEach((g, i) => g.forEach(v => live.log(i, v)));      // 하던 수업이면 HTML에서 한 일을 되살린다
     room = pad.room; bars(); player.jump(pad.scene); page(pad.scene); status(); share();
   }

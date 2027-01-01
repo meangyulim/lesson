@@ -25,17 +25,20 @@
   const hash = () => location.hash || mark;
   // 서두르기: 여러 쪽을 한꺼번에 건너뛰거나 지난 일을 되살릴 때는 넘김 효과와 기다림을 잠깐 짧게 한다
   let fast = 0; const ends = a => a.effect && a.effect.getComputedTiming().endTime < 1e5, moves = () => { try { return doc.getAnimations().filter(a => a.playState === 'running'); } catch { return []; } }, hurry = on => { fast += on ? 1 : -1; }, rush = () => { for (const a of moves()) if (ends(a)) try { a.finish(); } catch { /* 그대로 */ } };
-  const later = window.setTimeout; window.setTimeout = (f, ms, ...a) => later.call(window, f, fast > 0 ? Math.min(+ms || 0, 20) : ms, ...a);
+  // 안쪽 시계. 이 HTML이 보는 시각, 그리는 차례, 나중에 할 일을 모두 여기서 맡는다. 그래야 움직임을 건너뛸 때 시계만 앞으로 감을 수 있다. 사진을 찍는 동안에는 네 배로 간다
+  const raw = performance.now.bind(performance), zero = raw(), birth = now(), tempo = o.shoot ? 4 : 1, stamp = Object.getOwnPropertyDescriptor(Event.prototype, 'timeStamp'); let ahead = 0; const inward = t => zero + (t - zero) * tempo + ahead, clock = () => inward(raw());
+  performance.now = clock; Date.now = () => birth + (now() - birth) * tempo + ahead; if (stamp && stamp.get) give(Event.prototype, 'timeStamp', function () { return inward(stamp.get.call(this)); });
+  const later = window.setTimeout, each = window.setInterval, unset = window.clearTimeout, jobs = new Map(), guard = (f, ...a) => { try { f.apply(window, a); } catch (e) { later.call(window, () => { throw e; }); } };
+  window.setTimeout = (f, ms, ...a) => { ms = fast > 0 ? Math.min(+ms || 0, 20) : +ms || 0; if (typeof f !== 'function') return later.call(window, f, ms); const id = later.call(window, () => { jobs.delete(id); f.apply(window, a); }, ms); jobs.set(id, { t: clock() + ms, f: () => f.apply(window, a) }); return id; };
+  window.setInterval = (f, ms, ...a) => { if (typeof f !== 'function') return each.call(window, f, ms); const every = Math.max(4, +ms || 0), j = { t: clock() + every, every, f: () => f.apply(window, a) }, id = each.call(window, () => { j.t = clock() + every; j.f(); }, ms); jobs.set(id, j); return id; };
+  window.clearTimeout = window.clearInterval = id => { jobs.delete(id); unset.call(window, id); };
   // 펜으로 쓰는 동안에는 무거운 그림을 천천히 그려 펜이 밀리지 않게 한다(아이패드만. 칠판은 그대로 돈다)
-  let hush = false; if (o.lead) {
-    const raf = window.requestAnimationFrame, caf = window.cancelAnimationFrame, line = new Map(); let n = 0, cost = 0, last = 0;
-    window.requestAnimationFrame = f => { const id = ++n, go = t => { if (hush && cost > 4 && t !== last && t - last < 45) return void line.set(id, raf.call(window, go)); last = t; line.delete(id); const a = performance.now(); f(t); cost += (performance.now() - a - cost) * .1; }; line.set(id, raf.call(window, go)); return id; };
-    window.cancelAnimationFrame = id => { caf.call(window, line.get(id)); line.delete(id); };
-  }
+  const paint = window.requestAnimationFrame, frames = new Map(); let hush = false, fid = 0, due = 0, last = 0, beaten = 0, cost = 0;
+  const draw = t => { last = Math.max(last, t); for (const id of [...frames.keys()]) { const f = frames.get(id); if (f) { frames.delete(id); guard(f, last); } } };
+  const beat = t => { if (hush && cost > 4 && t - beaten < 45) return void (due = paint.call(window, beat)); due = 0; beaten = t; const a = raw(); draw(inward(t)); cost += (raw() - a - cost) * .1; };
+  window.requestAnimationFrame = f => { frames.set(++fid, f); due = due || paint.call(window, beat); return fid; }; window.cancelAnimationFrame = id => { frames.delete(id); };
   const stir = all => moves().some(a => all ? ends(a) : 'transitionProperty' in a);      // 아직 움직이는 중인지. 끝없이 도는 것은 세지 않는다
   if (o.shoot) { const f = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, a) { return f.call(this, k, /webgl/.test(k) ? { ...a, preserveDrawingBuffer: true } : a); }; }      // 입체 그림도 사진에 찍히게
-  // 사진을 찍는 동안에는 시계를 네 배로 돌려, 넘어가는 움직임을 오래 기다리지 않는다
-  if (o.shoot) { const p = performance.now.bind(performance), raf = window.requestAnimationFrame, a = p(), b = now(), x = t => a + (t - a) * 4; performance.now = () => x(p()); Date.now = () => b + (now() - b) * 4; window.requestAnimationFrame = f => raf.call(window, t => f(x(t))); }
 
   /* ───── 손 대신 일으키는 일 ───── */
   const ID = 1, grip = new WeakSet(); let cap = null, over = null, hold = null, pop = null, real = false, ears = false;      // real: 지금 손이 한 일인지. 되살리는 중에는 아니다 · ears: 문서 전체에서 누르는 것을 듣고 있는지
@@ -156,23 +159,35 @@
   const seen = e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e), x = innerWidth / 2, y = innerHeight / 2; return r.width > innerWidth * .4 && r.height > innerHeight * .4 && r.left <= x && r.right >= x && r.top <= y && r.bottom >= y && c.visibility !== 'hidden' && +c.opacity > .5; };
   const slides = () => { const m = new Map(); for (const e of doc.querySelectorAll('section,article,[class]')) if (/^(SECTION|ARTICLE)$/.test(e.tagName) || /(^|[-_\s])(slide|page|scene|step|screen)s?([-_\s\d]|$)/i.test(e.getAttribute('class'))) m.set(e.parentElement, [...(m.get(e.parentElement) || []), e]); return [...m.values()].find(l => l.length > 1 && l.filter(seen).length === 1); };
   const WAY = {
-    ieum() { const d = window.ieum; return d && whole(d.page) && { page: () => d.page, count: d.count, busy: () => !!d.busy, turn: d.turn && (n => d.turn(n)) }; },      // 이음판에 맞춰 만든 HTML: window.ieum = { page, count, turn(n) }
+    ieum() { const d = window.ieum; return d && whole(d.page) && { page: () => d.page, count: d.count, ...('busy' in d ? { busy: () => !!d.busy } : {}), turn: d.turn && (n => d.turn(n)) }; },      // 이음판에 맞춰 만든 HTML: window.ieum = { page, count, turn(n) }
     reveal() { const R = window.Reveal; return R && R.getSlides && R.getSlidePastCount && { page: () => R.getSlidePastCount(), count: R.getSlides().length, turn(n) { const { h, v } = R.getIndices(R.getSlides()[n]); R.slide(h, v); } }; },
-    deck() { const d = window.deck, k = d && ['go', 'page', 'index', 'current', 'cur', 'slide'].find(k => { try { return whole(d[k]); } catch { return false; } }); return k && { page: () => Math.round(d[k]), busy: () => whole(d.u) && d.u !== d[k] }; },
+    deck() { const d = window.deck, k = d && ['go', 'page', 'index', 'current', 'cur', 'slide'].find(k => { try { return whole(d[k]); } catch { return false; } }); return k && { page: () => Math.round(d[k]), ...(whole(d.u) ? { busy: () => d.u !== d[k] } : {}) }; },
     slides() { const l = slides(); let at = 0; return l && { page() { const i = l.findIndex(seen); return i < 0 ? at : at = i; }, count: l.length }; },
     hash() { const f = () => { const m = hash().match(/(\d+)\/?$/); return m ? +m[1] - (o.base || 0) : 0; }; return { page: f }; }
   };
   const CODE = { ArrowRight: 39, ArrowLeft: 37, PageDown: 34, PageUp: 33, ArrowDown: 40, ArrowUp: 38, ' ': 32, Backspace: 8 }, BACK = { ArrowRight: 'ArrowLeft', PageDown: 'PageUp', ArrowDown: 'ArrowUp', ' ': 'PageUp' };
   const key = k => { for (const t of ['keydown', 'keyup']) { const e = new KeyboardEvent(t, { key: k, code: k === ' ' ? 'Space' : k, bubbles: true, cancelable: true, composed: true, view: window }); for (const p of ['keyCode', 'which']) give(e, p, () => CODE[k]); (doc.body || root).dispatchEvent(e); } };
   let way = null, told = null, asked = 0, moving = 0; const find = () => { if (!way && o.way) way = WAY[o.way]() || null; return way; };
-  const turn = async (n, stop = () => false) => {            // 한 장씩 넘긴다. 넘어가는 동안 눌러도 안 받는 HTML이 있어 바뀐 것을 보고 다음을 누른다. stop: 그 사이 다른 쪽으로 가라고 했는지
-    if (!find()) return; if (way.turn) { way.turn(n); return until(() => way.page() === n, 1500); } if (way.page() !== n && stir()) await until(() => way.page() === n || !stir(), 1500);
-    const far = Math.abs(n - way.page()) > 1; if (far) hurry(true); try {
+  // 움직임 건너뛰기: 안쪽 시계를 빨리 감으며 그 사이에 할 일을 차례대로 시킨다. 한숨에 해서 중간 모습은 화면에 나오지 않는다.
+  // 언제 끝나는지 알려 주는 HTML은 끝날 때까지, 모르는 HTML은 더 할 일이 없을 때까지(끝없이 도는 그림이 있으면 5초만큼만) 감는다
+  const STEP = 100, still = () => !stir(true) && !frames.size && ![...jobs.values()].some(j => !j.every && j.t < clock() + 2000), wind = async () => {
+    const sure = way && way.busy, t0 = raw(); let a = t0; since = 0;
+    for (let v = 0, ok = 0; v < (sure ? 60000 : 5000) && raw() - t0 < (sure ? 4000 : 1200); v += STEP) {
+      rush(); ahead += STEP; for (const [id, j] of [...jobs].filter(x => x[1].t <= clock()).sort((a, b) => a[1].t - b[1].t)) { if (!jobs.has(id)) continue; if (j.every) j.t += j.every; else { jobs.delete(id); unset.call(window, id); } guard(j.f); }
+      draw(clock()); for (let i = 0; i < 4; i++) await null; if (sure ? sure() : !still()) ok = 0; else if (++ok > 2) break;
+      if (raw() - a > 250) { await rest(0); a = raw(); }      // 무거운 HTML이면 가끔 숨을 돌린다
+    } rush();
+  }; let winding = null; const skip = () => winding || (winding = find() ? wind().finally(() => { winding = null; }) : null);      // 쪽이 없는 HTML은 감지 않는다. 돌던 실험이 혼자 앞서 가 버린다
+  const turn = async (n, stop = () => false, cut = false) => {      // 한 장씩 넘긴다. 넘어가는 동안 눌러도 안 받는 HTML이 있어 바뀐 것을 보고 다음을 누른다. stop: 그 사이 다른 쪽으로 가라고 했는지 · cut: 움직임 없이
+    if (!find()) return; if (cut && way.page() !== n && (way.busy ? way.busy() : stir(true))) await skip(); if (way.turn) { way.turn(n); return until(() => way.page() === n, 1500); } if (way.page() !== n && stir()) await until(() => way.page() === n || !stir(), 1500);
+    const far = cut || Math.abs(n - way.page()) > 1; if (far) hurry(true); try {
       for (let i = 0, miss = 0; i < 300 && miss < 4 && !stop(); i++) { const a = way.page(), t = now(); if (a === n) return; key(n > a ? o.key : BACK[o.key]); await until(() => way.page() !== a || now() - t > 600 && !stir(), 1600); miss = way.page() === a ? miss + 1 : 0; if (far) await rest(40); }      // 멎었는데도 그대로면 못 받은 것이니 다시 누른다
     } finally { if (far) hurry(false); }
   };
   const calm = async old => { if (way && way.busy) { await until(() => !way.busy(), old ? 900 : 4000); await rest(old ? 40 : 120); } else if (old) await rest(60); else { await rest(way ? 500 : 150); await until(() => !stir(true), 2500); } };      // 다 넘어가고 멎을 때까지 기다린다. old: 지난 일을 되살리는 중이라 서두른다
-  const look = () => { if (!o.lead || !find() || hold || mine || pair || moving) return; const p = way.page(); if (p !== told) { told = p; flush(); tell({ ops: { e: [], to: p } }); tell({ page: p, q: asked }); } };      // 안에 있는 단추로 넘겼다. 한 일을 먼저 보내고 알린다. to: 그래서 어느 쪽이 되었는지
+  // 아이패드: 지금 움직이는 중인지 알린다. 넘긴 뒤에 새로 돌기 시작한 그림도 8초까지는 움직임으로 본다. since: 넘긴 때 · loops: 넘기기 전에 돌던 그림 수
+  let since = 0, loops = 0, size0 = 0, stirred = null; const begun = n => { since = now(); loops = n; stirred = null; }, report = () => { const v = !!(moving || (way.busy ? way.busy() : stir(true) || since && now() - since < 8000 && frames.size > loops)); if (v !== stirred) tell({ move: stirred = v }); size0 = frames.size; };
+  const look = () => { if (!o.lead || !find()) return; if (!moving && way.page() !== told) begun(size0); report(); if (hold || mine || pair || moving) return; const p = way.page(); if (p !== told) { told = p; flush(); tell({ ops: { e: [], to: p } }); tell({ page: p, q: asked }); } };      // 안에 있는 단추로 넘겼다. 한 일을 먼저 보내고 알린다. to: 그래서 어느 쪽이 되었는지
   // 처음 넣을 때 한 번: 어떻게 넘기는지, 모두 몇 장인지 알아본다
   async function probe() {
     for (const name of Object.keys(WAY)) {
@@ -235,7 +250,7 @@
 
   /* ───── 이음판과 주고받기 ───── */
   const size = () => { hunt(); const s = page(), [c, x] = ['overflowY', 'overflowX'].map(k => [root, doc.body].map(e => getComputedStyle(e)[k]).join()); return { w: /hidden|clip/.test(x) ? innerWidth : (doc.scrollingElement || root).scrollWidth, h: s.scrollHeight, stuck: !main && /hidden|clip/.test(c) }; };
-  let line1 = Promise.resolve(); const queue = f => line1 = line1.then(f).catch(e => console.warn('[HTML]', e));
+  let line1 = Promise.resolve(), left = 0; const queue = f => { left++; return line1 = line1.then(f).catch(e => console.warn('[HTML]', e)).then(() => { left--; }); };
   const ASK = {
     hand([k, ...a]) { HAND[k](...a); look(); },
     play(l) { queue(async () => { const old = l[0] && l[0].old; if (old) hurry(true); try {
@@ -244,7 +259,8 @@
         if (to != null && find()) { const t = now(); await until(() => way.page() === to || !stir() && now() - t > 700, 2500); }      // 누른 것이 먹어서 스스로 넘어가기를 기다린다
       }
     } finally { if (old) hurry(false); } }); },      // p: 그때의 안쪽 쪽. 같은 쪽에 가서 한다
-    turn(n, m) { asked = m.q; told = n; moving++; queue(async () => { const old = () => m.q !== asked; try { if (old()) return; await turn(n, old); if (m.calm && !old()) { await calm(); tell({ calm: m.q }); } } finally { moving--; } }); }, hush(v) { hush = v; },
+    cut() { const more = left > 0; skip(); if (more) queue(skip); },      // 지금 하는 움직임을 끝으로. 아직 못 한 넘김이 있으면 그것까지
+    turn(n, m) { asked = m.q; told = n; moving++; begun(frames.size); queue(async () => { const old = () => m.q !== asked; try { if (old()) return; await turn(n, old, !!m.now); if (m.now && !old()) await skip(); if (m.calm && !old()) { await calm(); tell({ calm: m.q }); } } finally { moving--; } }); }, hush(v) { hush = v; },
     size() { tell({ size: size() }); }, probe() { queue(async () => { hurry(true); try { tell({ probe: await probe() }); } finally { hurry(false); } }); },
     photo(w, m) { queue(async () => { await calm(); let u = ''; const read = []; try { u = await photo(w, m.high, read); } catch (e) { console.warn('[HTML 사진]', e); } tell({ photo: u, n: m.n, read: read.slice(0, 400) }); }); }
   };

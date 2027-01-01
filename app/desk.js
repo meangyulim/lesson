@@ -13,7 +13,7 @@ export class Desk {
     this.book = book; this.go = go; this.sh = sh; this.notes = {}; this.said = []; this.tied = null; this.ready = this.hope = this.has = false; this.see = null;      // ready: 대본을 다 읽었는지 · has: 이 수업에 대본이 있는지 · see(자료, 쪽): 대본 원본 보기
     this.lesson = null; this.n = 0; this.shown = 0; this.items = []; this.late = 0;
     $('#next').onclick = () => go(this.n + 1); $('#note').onclick = () => this.script(this.n); $('#note').onscroll = () => this.fade();
-    $('#pages ol').onclick = e => { const b = e.target.closest('[data-n]'); if (b) go(+b.dataset.n); };
+    $('#pages ol').onclick = e => { const b = e.target.closest('[data-n]'); if (b) go(+b.dataset.n, true); };      // 목록에서 고르면 움직임 없이 바로 간다
     book.heard = n => { this.items.forEach((x, i) => { if (n == null || n === i) x.old = true; }); this.soon(); };
   }
   open(lesson) {                                             // 차시가 바뀔 때마다. 대본까지 다 읽으면 끝나는 약속을 돌려준다. 기다리지 않아도 된다

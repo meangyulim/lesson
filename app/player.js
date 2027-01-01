@@ -8,7 +8,7 @@ export class Player {
   constructor(stage) {
     this.stage = stage; this.cv = document.createElement('canvas'); this.g = this.cv.getContext('2d'); stage.append(this.cv);
     this.words = document.createElement('div'); stage.append(this.words);
-    this.u = this.go = 0; this.lesson = null; this.fps = null; this.pad = { top: 0, bottom: 0 }; this.after = this.over = this.size = () => {};      // over: 장면 위에 띄우는 것(live.js)
+    this.u = this.go = 0; this.came = -1e4; this.lesson = null; this.fps = null; this.pad = { top: 0, bottom: 0 }; this.after = this.over = this.size = () => {};      // over: 장면 위에 띄우는 것(live.js)
    
     this.zoom = { k: 1, x: 0, y: 0 }; this.still = () => false; this.stale = true; this.drawn = 0; this.idle = 0; this.fine = 1.5;      // still: 쓰는 동안에는 멈춘 배경을 다시 그리지 않아 펜이 빨라진다
     let prev = 0, clock = 0, frames = 0, spent = 0;
@@ -21,7 +21,7 @@ export class Player {
           const f = go > this.u, k = f ? Math.floor(this.u + 1e-9) + 1 : Math.ceil(this.u - 1e-9);
           const sp = dt / (this.lesson.dur[clamp(k, 1, this.lesson.count - 1)] || 1) * (f ? 1 : 2.2) * Math.max(1, Math.abs(go - this.u));
           this.u = f ? Math.min(go, this.u + sp) : Math.max(go, this.u - sp); if (Math.abs(this.u - go) < 1e-6) this.u = go;
-          if (this.u === go && spent > 1) { this.fps = Math.round(frames / spent); }
+          if (this.u === go) { if (spent > .5) this.came = performance.now(); if (spent > 1) this.fps = Math.round(frames / spent); }
         } else frames = spent = 0;
         if (move || this.stale || (!this.still() && t - this.drawn >= this.idle && (!this.view.fresh || this.view.fresh()))) { this.view.draw(this.u, clock); this.stale = false; this.drawn = t; }      // idle: 멈춘 장면은 띄엄띄엄 그려 힘을 아낀다
         this.els.forEach((d, k) => { d.style.opacity = this.lesson.show(k, this.u); });
@@ -46,6 +46,7 @@ export class Player {
   clear() { if (this.lesson && this.lesson.close) this.lesson.close(); this.asked = this.wait = this.lesson = this.view = null; this.words.innerHTML = ''; this.els = []; this.u = this.go = 0; this.g.clearRect(0, 0, W, H); }      // 수업이 끝난 칠판: 장면과 자료를 기억에서도 지운다
   to(n) { if (this.lesson && this.lesson.far && this.lesson.far(this.u, n)) this.jump(n); else this.go = n; }
   jump(n) { this.u = this.go = n; this.stale = true; }                          // 움직임 없이 바로
+  get moving() { return this.u !== this.go || performance.now() - this.came < 600; }      // came: 긴 움직임이 저절로 끝난 때
   fit() {
     const { top, bottom, left = 0, right = 0 } = this.pad, h = innerHeight - top - bottom, w = innerWidth - left - right, s = Math.min(w / W, h / H), D = devicePixelRatio || 1;
     this.base = { s, x: left + (w - W * s) / 2, y: top + (h - H * s) / 2 }; if (this.zoom.k === 1) this.zoom = { k: 1, x: this.base.x, y: this.base.y }; this.place();

@@ -21,8 +21,10 @@ export const nearby = html => /<base\s[^>]*href/i.test(html) ? [] : [...new Set(
 
 async function pane({ box, before, blob, wide, o, say }) {
   const el = document.createElement('iframe'), id = Math.random().toString(36).slice(2), html = dress(await words(blob), await bridge(), { ...o, id }), hear = e => { if (e.source === el.contentWindow && e.data && e.data.ieum === id) say(e.data); };
-  const set = w => { el.style.width = w + 'px'; el.style.height = Math.round(w * H / W) + 'px'; }; set(wide); el.className = 'live'; el.setAttribute('sandbox', 'allow-scripts'); el.allow = 'autoplay'; el.tabIndex = -1; el.setAttribute('aria-hidden', 'true'); el.srcdoc = html;
-  addEventListener('message', hear); box.insertBefore(el, before || null);
+  const set = w => { el.style.width = w + 'px'; el.style.height = Math.round(w * H / W) + 'px'; }; set(wide); el.className = 'live'; el.setAttribute('sandbox', 'allow-scripts'); el.allow = 'autoplay'; el.tabIndex = -1; el.setAttribute('aria-hidden', 'true');
+  addEventListener('message', hear); box.insertBefore(el, before || null); el.getBoundingClientRect();
+  // 자리를 먼저 잡고 나서 HTML을 넣는다. 바로 넣으면 제 크기를 모르는 채로 돌기 시작해, 폭을 0으로 재고 빈 그림을 그리는 HTML이 있다
+  await Promise.race([new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok))), rest(120)]); el.srcdoc = html;
   return { el, set, send: m => { if (el.contentWindow) el.contentWindow.postMessage({ ieum: id, ...m }, '*'); }, close() { removeEventListener('message', hear); el.remove(); } };
 }
 
@@ -33,7 +35,7 @@ export class Live {
   clear() { for (const f of this.list) this.shut(f); this.list = []; }
   set(l) { this.clear(); this.list = l.parts.map((p, i) => ({ p, i, k: W / ((p.web || {}).w || W), doc: () => l.doc(i), log: [], n: -1, q: 0, y: 0 })).filter(f => f.p.kind === 'html'); }
   of(n) { return this.list.find(f => n >= f.p.from && n < f.p.from + f.p.count); }
-  shut(f) { f.run = null; f.up = f.heard = false; f.y = 0; f.seen = ''; if (f.pane) f.pane.close(); f.pane = null; }
+  shut(f) { f.run = null; f.up = f.heard = f.move = false; f.y = 0; f.seen = ''; if (f.pane) f.pane.close(); f.pane = null; }
   async open(f) {
     const my = f.run = {}, { web = {} } = f.p; try {
       const blob = await f.doc(); if (f.run !== my) return; if (!blob) throw new Error('없는 HTML');
@@ -41,12 +43,14 @@ export class Live {
     } catch (e) { console.warn('[HTML]', e); setTimeout(() => { if (f.run === my) f.run = null; }, 4000); }      // 자리를 비워 두면 다음에 그릴 때 다시 연다
   }
   hear(f, m) {
-    if (m.ready) { f.heard = true; if (f.log.length) f.pane.send({ play: thin(f.log).map(x => ({ ...x, old: 1 })) }); this.turn(f, Math.max(0, f.n)); }      // 늦게 연 쪽은 그동안 한 일을 처음부터 따라 한다
-    else if (m.calm) { if (m.calm === f.q) f.up = true; } else if (m.roll != null) f.y = m.roll * f.k; else if (!this.on) return;
+    if (m.ready) { f.heard = true; if (f.log.length) f.pane.send({ play: thin(f.log).map(x => ({ ...x, old: 1 })) }); this.turn(f, Math.max(0, f.n), f.n > 0); }      // 늦게 연 쪽은 그동안 한 일을 처음부터 따라 한다. 아직 가려져 있으니 가운데 쪽으로 가는 움직임은 건너뛴다
+    else if (m.calm) { if (m.calm === f.q) f.up = f.cut = true; } else if (m.move != null) { if (f.move && !m.move) f.done = performance.now(); f.move = m.move; } else if (m.roll != null) f.y = m.roll * f.k; else if (!this.on) return;
     else if (m.ops) { f.log.push(m.ops); this.on.ops(f.i, m.ops); } else if (m.ask) this.on.ask(m.ask, v => f.pane && f.pane.send({ hand: ['v', m.ask.n, v] }));
-    else if (m.page != null && m.q === f.q && f.up && this.of(this.go) === f && m.page !== f.n && m.page < f.p.count) { f.n = m.page; this.on.page(f.p.from + m.page); }
+    else if (m.page != null && m.q === f.q && f.up && this.of(this.go) === f && m.page !== f.n && m.page < f.p.count) { f.n = m.page; f.cut = false; this.on.page(f.p.from + m.page); }
   }
-  turn(f, n) { f.n = n; if (f.heard) f.pane.send({ turn: n, q: ++f.q, calm: !f.up }); }
+  turn(f, n, now = false) { f.n = n; f.cut = now; f.move = !now && f.up; if (f.heard) f.pane.send({ turn: n, q: ++f.q, calm: !f.up, now }); }
+  cut(n) { const f = this.of(n); if (!f || f.p.count < 2) return; if (f.n !== n - f.p.from) return this.turn(f, n - f.p.from, true); f.cut = true; if (f.heard) f.pane.send({ cut: 1 }); }      // 움직임 없이 그 쪽으로. 이미 가는 중이면 남은 움직임을 건너뛴다
+  moving(n) { const f = this.of(n); return !!f && f.up && !f.cut && (f.move || performance.now() - (f.done || -1e4) < 600); }      // 막 멎은 것도 움직이는 중으로 본다. 건너뛰려고 누른 것이 다음 쪽을 열지 않게
   log(i, v) { const f = this.list.find(f => f.i === i); if (!f) return; f.log.push(v); if (f.heard) f.pane.send({ play: [v] }); }
   redo(i) { this.back(i, 1e9); }                             // 처음부터 다시
   back(i, k) { const f = this.list.find(f => f.i === i); if (f && k) { f.log = f.log.slice(0, Math.max(0, f.log.length - k)); this.shut(f); } }      // 마지막 k번을 없던 일로
