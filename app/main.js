@@ -19,6 +19,7 @@ import { pick, ready as canPick } from './pick.js';
 import { icon } from './icons.js';
 import { card, show, say, hide, enter, settled, board as codeCard, esc } from './pair.js';
 import { checker } from './check.js';
+import { view } from './view.js';
 
 const $ = q => document.querySelector(q), q = new URLSearchParams(location.search);
 const practice = q.has('local') || !FIREBASE.apiKey;
@@ -96,14 +97,14 @@ async function startPad() {
   const logout = async () => { try { for (const id of (await stock.here.all()).keys()) await stock.here.drop(id); } catch { /* 저장이 막힌 브라우저 */ } drive.forget(); book.reset(); book.write(); mine.set(null); await store.logout().catch(() => {}); location.reload(); };
   const dev = localStorage.getItem('lesson:dev') || 'd' + Math.random().toString(36).slice(2, 10); localStorage.setItem('lesson:dev', dev);
   const opt = { wall: true, pages: false, side: 'left', ...set.get() }, tool = kit();
-  let pad = null, now = null, state = null, since = 0, up = false, sees = { n: 0, hold: false, off: false }, leave = () => {};
+  let pad = null, now = null, state = null, since = 0, up = false, sees = { n: 0, hold: false, off: false }, leave = () => {}, low = 0;      // low: 아래 칸의 가장 작은 높이
   $('#pv').innerHTML = icon('left', 30); $('#nx').innerHTML = icon('right', 30); $('#bMore').innerHTML = icon('more', 26); $('#bPages').innerHTML = icon('pages', 25); $('#pages [data-a=x]').innerHTML = icon('x', 18); fullscreen($('#bFull'));
 
   /* 화면 나누기: 위에 쓰는 것, 옆에 전체 쪽, 가운데 장면, 아래에 쪽·대본·칠판 */
   const bars = () => {
     body.classList.toggle('idle', !pad); body.classList.toggle('pages', !!pad && opt.pages); body.classList.toggle('flip', opt.side === 'right'); $('#pages').hidden = !pad || !opt.pages;
-    const side = $('#pages').offsetWidth, top = $('#nav').offsetHeight, two = innerWidth <= 1010, least = innerHeight <= 480 ? 60 : two ? 148 : 86, edge = parseFloat(getComputedStyle($('#foot')).paddingBottom) || 0, room = innerHeight - top - (innerWidth - side) * 9 / 16, h = Math.round(edge + Math.min(300, Math.max(least, room - edge)));
-    body.style.setProperty('--foot', h + 'px'); body.classList.toggle('roomy', h - edge > 130); player.pad = { top, bottom: pad ? h : 0, left: opt.side === 'left' ? side : 0, right: opt.side === 'right' ? side : 0 }; player.fit(); $('#bPages').classList.toggle('on', opt.pages);
+    const side = $('#pages').offsetWidth, top = $('#nav').offsetHeight, two = innerWidth <= 1010, least = innerHeight <= 480 ? 60 : two ? 148 : 86, edge = parseFloat(getComputedStyle($('#foot')).paddingBottom) || 0, room = innerHeight - top - (innerWidth - side) * 9 / 16, own = Math.min(300, Math.max(least, room - edge)), h = Math.round(edge + (desk.has && innerHeight > 480 ? Math.max(own, Math.min(innerHeight * .6 - edge, (opt.foot || 0) - edge)) : own)); low = own + edge;
+    body.style.setProperty('--foot', h + 'px'); body.classList.toggle('told', desk.has); body.classList.toggle('roomy', h - edge > 130); body.classList.toggle('tall', h - edge > 310); player.pad = { top, bottom: pad ? h : 0, left: opt.side === 'left' ? side : 0, right: opt.side === 'right' ? side : 0 }; player.fit(); $('#bPages').classList.toggle('on', opt.pages);
     $('#pages [data-a=side]').textContent = opt.side === 'left' ? '오른쪽에 두기' : '왼쪽에 두기'; desk.sized(); picked(ink.sel);
   };
   // 아이패드와 칠판을 잇는 노란 선. 붙으면 그어지고, 끊기면 끊어진다
@@ -118,7 +119,8 @@ async function startPad() {
   const page = n => { const lit = player.lesson.lit(n); drawKit.web(!!live.of(n)); if (!!tool.light !== lit) { ground(tool, lit); keep(tool); } $('#no').textContent = `${n + 1} / ${player.lesson.count}`; $('#pv').disabled = n === 0; $('#nx').disabled = n === player.lesson.count - 1; $('#bZoom').hidden = true; desk.at(n, sees.n); drawKit(); };
   const turn = n => { if (!pad || n < 0 || n >= player.lesson.count || n === pad.scene) return; ink.flush(); if (player.zoom.k > 1) player.look({ k: 1, x: 0, y: 0 }, true); pad.go(n); };
   const move = d => pad && turn(pad.scene + d);
-  const desk = new Desk({ book, go: turn, sh });
+  const desk = new Desk({ book, go: turn, sh }), notes = () => desk.lesson ? (sh.set(desk.lesson.id) || { items: [] }).items.filter(x => x.role === 'me' && x.count) : [];      // notes: 「나만 볼 것」 가운데 넘겨 볼 수 있는 것
+  desk.told = () => bars(); desk.see = (id, at) => { const x = notes().find(x => x.id === id); if (x) view({ title: x.title, at, pages: { count: x.count, get: n => stock.here.get(id, n) }, say: () => '이 자료가 이 기기에 없습니다. 수업을 끝낸 뒤 수업 화면에서 자료를 누르면 받을 수 있습니다.' }); };
   const link = new Link($('#link'), { async on(c) { try { return await pad.link(c); } catch (e) { return why(e); } }, off() { link.shut(); pad.unlink().catch(e => on.fail(e)); }, wall(v) { opt.wall = v; set.set(opt); pad.wall(v); status(); } });
 
   /* 필기 */
@@ -144,10 +146,16 @@ async function startPad() {
     fail(e) { console.warn('[연결]', e); $('#who').textContent = why(e); },
     gone() { leave({ word: '다른 기기에서 수업을 열었습니다' }); }
   };
+  // 아래 칸의 손잡이: 끌면 대본이 넓어지고, 누르면 넓혔다 되돌렸다 한다
+  const grip = $('#grip'); let pull = null, pulled = false; const reach = e => Math.round(Math.min(innerHeight * .6, Math.max(low, pull.h + pull.y - e.clientY))), resize = h => { opt.foot = h; set.set(opt); ink.flush(); bars(); };
+  grip.onpointerdown = e => { if (palm || pull) return; pulled = false; pull = { y: e.clientY, h: $('#foot').offsetHeight }; grip.setPointerCapture(e.pointerId); };
+  grip.onpointermove = e => { if (!pull) return; if (Math.abs(e.clientY - pull.y) > 5) pulled = true; if (pulled) body.style.setProperty('--foot', reach(e) + 'px'); };
+  grip.onpointerup = e => { if (!pull) return; const h = reach(e); pull = null; if (pulled) resize(h > low + 8 ? h : 0); }; grip.onpointercancel = () => { pull = null; bars(); };
+  grip.onclick = () => { if (!pulled) resize(opt.foot > low + 8 ? 0 : Math.round(innerHeight * .42)); pulled = false; };      // 누르는 일은 click에서 한다. 먼저 키우면 손가락 밑의 대본이 눌린다
   const quiet = { scene() {}, undo() {}, show() {}, board() {}, live() {}, up() {}, fail() {}, gone() {} };
 
   /* 단추 */
-  const more = $('#more'), menu = () => { more.innerHTML = `<label class="set"><span>손가락으로도 쓰기<small>끄면 펜으로만 써집니다. HTML 화면에서는 손가락이 언제나 화면을 만집니다</small></span><input type="checkbox" role="switch" data-f="finger" ${tool.finger ? 'checked' : ''}></label><label class="set"><span>두 손가락으로 확대</span><input type="checkbox" role="switch" data-f="zoom" ${tool.zoom ? 'checked' : ''}></label>${pad && live.of(pad.scene) ? '<button data-a="redo">이 HTML 처음부터 다시</button>' : ''}<button data-a="check">점검표</button><button data-a="end">수업 끝내기</button>`; };
+  const more = $('#more'), menu = () => { more.innerHTML = `<label class="set"><span>손가락으로도 쓰기<small>끄면 펜으로만 써집니다. HTML 화면에서는 손가락이 언제나 화면을 만집니다</small></span><input type="checkbox" role="switch" data-f="finger" ${tool.finger ? 'checked' : ''}></label><label class="set"><span>두 손가락으로 확대</span><input type="checkbox" role="switch" data-f="zoom" ${tool.zoom ? 'checked' : ''}></label>${pad ? notes().map(x => `<button data-a="see" data-i="${esc(x.id)}">「${esc(x.title)}」 보기</button>`).join('') : ''}${pad && live.of(pad.scene) ? '<button data-a="redo">이 HTML 처음부터 다시</button>' : ''}<button data-a="check">점검표</button><button data-a="end">수업 끝내기</button>`; };
   const ask = (h, text, acts, on) => { show(`<div><h1>${h}</h1><p>${text}</p><div class="row">${acts}</div></div>`, 'ask'); card.onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; hide(); on(b.dataset.a); }; };
   // 넣은 HTML 안의 글자 칸을 눌렀을 때. 적은 것이 칠판에도 들어간다
   const fill = (q, back) => { show(`<form><h1>${esc(q.say || '적어 넣기')}</h1><input id="val" maxlength="300" autocomplete="off" ${/number|tel/.test(q.kind) ? 'inputmode="decimal"' : ''} value="${esc(q.v)}" aria-label="${esc(q.say || '적어 넣기')}"><div class="row"><button type="button" class="soft" data-a="no">그만두기</button><button class="main">넣기</button></div></form>`, 'ask'); const e = card.querySelector('#val'); e.focus(); e.select(); card.onclick = e => { if (e.target.closest('[data-a=no]')) hide(); }; card.querySelector('form').onsubmit = x => { x.preventDefault(); hide(); back(e.value); }; };
@@ -168,7 +176,7 @@ async function startPad() {
   $('#bZoom').onclick = () => { player.look({ k: 1, x: 0, y: 0 }, true); $('#bZoom').hidden = true; picked(ink.sel); };
   $('#bMore').onclick = () => { menu(); more.hidden = !more.hidden; };
   more.addEventListener('change', e => { tool[e.target.dataset.f] = e.target.checked; keep(tool); });
-  more.addEventListener('click', e => { const a = e.target.dataset.a; if (!a) return; more.hidden = true; if (a === 'redo') { const f = pad && live.of(pad.scene); if (f) { pad.redo(f.i); live.redo(f.i); } } else a === 'check' ? toggle() : quit(); });
+  more.addEventListener('click', e => { const a = e.target.dataset.a; if (!a) return; more.hidden = true; if (a === 'redo') { const f = pad && live.of(pad.scene); if (f) { pad.redo(f.i); live.redo(f.i); } } else if (a === 'see') { const s = pad && desk.said[pad.scene], { i } = e.target.dataset; desk.see(i, s && s.id === i ? s.page : 0); } else a === 'check' ? toggle() : quit(); });
   addEventListener('pointerdown', e => { for (const [p, b] of [[more, '#bMore'], [link.box, '#st']]) if (!p.hidden && !p.contains(e.target) && !e.target.closest(b)) p.hidden = true; }, true);
   addEventListener('keydown', e => {
     if (!pad || !card.hidden || /^(INPUT|TEXTAREA)$/.test(e.target.tagName) || !$('#script').hidden || !$('#view').hidden || !link.box.hidden) return;
@@ -182,7 +190,7 @@ async function startPad() {
   const test0 = mine.get(); if (test0 && test0.cls) { store.set('rooms/' + test0.room, null).catch(() => {}); mine.set(null); }      // 0단계 시험 때 연 수업이 남아 있으면 치운다
 
   /* 수업 고르기 → 수업 → 끝나면 다시 고르기 */
-  const script = async s => { try { await desk.open(await load(s)); desk.script(0); } catch (e) { fail(e); } };
+  const script = async s => { try { desk.open(await load(s)).catch(e => console.warn('[대본]', e)); desk.script(0); } catch (e) { fail(e); } };
   const ready = async s => { try { if (s.board.length) await desk.open(await load(s)); } catch { /* 고른 뒤에 다시 받는다 */ } };      // 고르는 동안 미리 받아 두어 바로 열리게 한다
   async function start(s) {
     if (s.close) {                                           // 끝내지 않은 앞 수업을 먼저 마무리한다. 이 기기의 글씨가 덜 갔으면 마저 보낸다
@@ -192,7 +200,7 @@ async function startPad() {
     }
     // 열려 있는 수업을 이을 때는 그때의 자료 차례를 따른다. 그사이 목록을 바꾸었어도 글씨와 쪽이 어긋나지 않는다
     const set = sh.set(s.lesson), m = s.room ? await sh.meta(s.room) : null; if (s.room ? !m : !(set && set.board.length)) throw Object.assign(new Error('gone'), { code: 'lesson/gone' });
-    room = s.room || null; sent = -1; const l = await load(set || { id: s.lesson, title: '' }, m ? lay(listed(m)) : set.board, room); await desk.open(l); s.parts = l.parts;
+    room = s.room || null; sent = -1; const l = await load(set || { id: s.lesson, title: '' }, m ? lay(listed(m)) : set.board, room); desk.open(l).catch(e => console.warn('[대본]', e)); s.parts = l.parts;
     if (s.fresh) await sh.clear(set, s.key); else if (!s.room) s.ink = await sh.ink(l.parts, s.key);
     if (!s.room && !(s.ink || []).length && s.key !== 'prep') s.ink = await sh.seed(l.parts);                       // 새로 여는 반은 「수업 준비」에서 쓴 글씨로 시작한다
     ink.forget(); since = 0; state = null; now = s; $('#bHome').innerHTML = `${icon('left', 28)}<b>${esc(s.name)}</b>`; s.wall = opt.wall; if (!l.count || s.n >= l.count) s.n = 0;

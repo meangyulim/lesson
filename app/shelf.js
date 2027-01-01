@@ -3,7 +3,8 @@
 //   decks/{자료}: { title, set 수업, role board·me·pupil, at 순서, kind, count, light, names, size, name, t, file 드라이브 파일 번호, mine 내 파일, part 넣는 중 } 이름표만 있다. 쪽 그림은 선생님 기기에, 원본은 드라이브에
 //     수업에 넣지 않던 때의 자료에는 set이 없다. 그 자료는 자료 하나짜리 수업이고, 수업 번호가 자료 번호와 같다. 만들어 둔 예시(lessons/)도 그렇다
 //   classes/{반}: 이름 · classOf/{반}: 과목(없으면 모든 과목에 보인다) · 반 이름표 prep은 「수업 준비」
-//   ink/{자료}/{반}/{쪽}/{획} · notes/{자료}/{쪽}: 대본
+//   ink/{자료}/{반}/{쪽}/{획} · notes/{자료}/{쪽}: 그 쪽에 적은 대본 · notes/{대본 파일}/{슬라이드 번호}: 파일에서 나눈 대본
+//   read/{자료}: 글을 읽어 둔 것. 칠판에 띄울 것은 { no 쪽마다 찍힌 번호, head 쪽마다 제목 }, 대본은 { say: [{ n 슬라이드, page 대본의 몇째 쪽, head 제목 }] }. 한 줄짜리 글(JSON)로 둔다. 읽었는지는 decks/{자료}/read에 적는다(대본이면 슬라이드 수)
 //   when/{수업}/{반}: { t 때, at 자료, n 그 자료의 몇째 쪽, c 획 수 } · open: 하던 수업
 //   drive: 드라이브 「수업 자료」 폴더 번호(연결한 적이 있을 때) · kept/{수업}/{반}: { file, day, t, sign } 필기를 드라이브에 보관한 때. sign은 그때 글씨의 지문이라 새로 쓴 것이 없으면 다시 보내지 않는다
 import { unpack } from './sync.js';
@@ -34,7 +35,7 @@ export function shelf(store, uid, made = []) {
     newSet: v => self.saveSet(id('set-'), v), named: id => !!sets[id],      // 이름표를 따로 적어 둔 수업인지
     // 수업을 지우면 거기에 쓴 글씨와 대본도 지운다. 만들어 둔 예시는 숨기기만 한다
     async dropSet(s) {
-      const o = {}; for (const k of ['sets', 'when', 'kept', 'dirs']) o[`${k}/${s.id}`] = null; for (const x of s.items) for (const k of ['decks', 'ink', 'notes']) o[`${k}/${x.id}`] = null; for (const x of s.items) { delete tags[x.id]; if (own(x.id)) { o['hide/' + x.id] = true; hide[x.id] = true; } } delete sets[s.id];
+      const o = {}; for (const k of ['sets', 'when', 'kept', 'dirs']) o[`${k}/${s.id}`] = null; for (const x of s.items) for (const k of ['decks', 'ink', 'notes', 'read']) o[`${k}/${x.id}`] = null; for (const x of s.items) { delete tags[x.id]; if (own(x.id)) { o['hide/' + x.id] = true; hide[x.id] = true; } } delete sets[s.id];
       await store.update(at(''), o);
     },
     setDir: (id, v) => dirs[id] === v ? null : store.set(at('dirs/' + id), dirs[id] = v),
@@ -42,8 +43,10 @@ export function shelf(store, uid, made = []) {
     // 자료
     setDeck(id, v) { tags[id] = v; return store.set(at('decks/' + id), v); },
     patch(id, o) { tags[id] = { ...tags[id], ...o }; return store.update(at('decks/' + id), o); },
+    // 자리를 옮기면 읽어 둔 것을 버린다. 대본이었으면 나눈 글도 함께 버린다
+    move(id, role, n) { const was = tags[id], o = { [`decks/${id}/role`]: role, [`decks/${id}/at`]: n, [`decks/${id}/read`]: null, ['read/' + id]: null }; if (was.role === 'me' && was.read) o['notes/' + id] = null; const { read, ...rest } = was; tags[id] = { ...rest, role, at: n }; return store.update(at(''), o); },
     order(ids) { const o = {}; ids.forEach((id, i) => { o[`${id}/at`] = i + 1; tags[id] = { ...tags[id], at: i + 1 }; }); return store.update(at('decks'), o); },
-    async dropDeck(id) { delete tags[id]; if (own(id)) { hide[id] = true; await store.set(at('hide/' + id), true); } await store.update(at(''), Object.fromEntries(['decks', 'ink', 'notes'].map(k => [`${k}/${id}`, null]))); },
+    async dropDeck(id) { delete tags[id]; if (own(id)) { hide[id] = true; await store.set(at('hide/' + id), true); } await store.update(at(''), Object.fromEntries(['decks', 'ink', 'notes', 'read'].map(k => [`${k}/${id}`, null]))); },
     // 반
     async addClass(name, of = '') { const key = id(); await store.update(at(''), { ['classes/' + key]: name, ...(of ? { ['classOf/' + key]: of } : {}) }); return key; },
     nameClass: (key, name) => store.set(at('classes/' + key), name),
@@ -63,8 +66,10 @@ export function shelf(store, uid, made = []) {
     clear(s, key) { const o = { [`when/${s.id}/${key}`]: null, [`kept/${s.id}/${key}`]: null }; for (const x of s.items) o[`ink/${x.id}/${key}`] = null; return store.update(at(''), o); },
     forget: open => store.update('/', { ['rooms/' + open.room]: null, [at('open')]: null }),
     meta: room => store.get(`rooms/${room}/meta`),
-    // 대본: cb({ 수업의 몇째 쪽: 글 })
-    notes(parts, cb) { const got = {}, tell = () => cb(Object.assign({}, ...parts.map(p => Object.fromEntries(kids(got[p.id]).map(([n, t]) => [+n + p.from, t]))))), offs = parts.map(p => store.onValue(at('notes/' + p.id), v => { got[p.id] = v; tell(); }, () => {})); return () => offs.forEach(f => f()); },
+    // 대본: 자료마다 적어 둔 글. cb({ 자료: { 번호: 글 } })
+    notes(ids, cb) { const got = {}, offs = ids.map(id => store.onValue(at('notes/' + id), v => { got[id] = v || {}; cb(got); }, () => {})); return () => offs.forEach(f => f()); },
+    async reads(items) { return new Map((await Promise.all(items.filter(x => x.read).map(x => store.get(at('read/' + x.id)).then(v => [x.id, v && JSON.parse(v)], () => [x.id, null])))).filter(x => x[1])); },
+    setRead: (id, v, notes) => store.update(at(''), { ['read/' + id]: JSON.stringify(v), ...(notes ? { ['notes/' + id]: notes } : {}) }),
     setNote: (item, n, text) => store.set(at(`notes/${item}/${n}`), text.trim() ? text : null)
   };
   return self;

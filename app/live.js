@@ -1,6 +1,7 @@
 // 넣은 HTML을 진짜로 띄운다. 쪽 그림과 글씨 사이에 창(iframe)을 한 장 끼우고, 아이패드에서 만진 것을 칠판의 같은 HTML이 따라 하게 한다.
 // 창 안에서 하는 일은 bridge.js가 맡고, 여기는 창을 여닫고 말을 주고받는 곳이다. 서버에 어떻게 적는지는 sync.js가 안다.
 import { W, H } from './player.js';
+import { heads } from './talk.js';
 export const PIECE = 2200000, HEAVY = 30000000;              // 칠판에 보낼 때 나누는 크기 · 넣을 수 있는 가장 큰 크기
 const rest = ms => new Promise(ok => setTimeout(ok, ms)), half = x => Math.max(0, 2 * x - 1), fault = say => Object.assign(new Error(say), { say });
 // 두 기기에서 모양이 달라지게 하는 설정은 한쪽으로 못박는다. 학교 컴퓨터 크롬은 「움직임 줄이기」가 켜져 있어 그대로 두면 칠판만 멈춰 있다
@@ -70,8 +71,8 @@ export class Live {
 async function studio(blob, wide, o) {
   let box = document.getElementById('studio'); if (!box) { box = document.createElement('div'); box.id = 'studio'; document.body.append(box); }      // 화면 안에, 가려지지 않게 두어야 브라우저가 쉬지 않고 그린다. 눈에는 보이지 않는다
   const ring = new Map(), wait = (k, ms, why) => new Promise((ok, no) => { const t = setTimeout(() => { ring.delete(k); no(fault(why)); }, ms); ring.set(k, v => { clearTimeout(t); ring.delete(k); ok(v); }); }), first = wait('ready', 15000, '이 HTML이 열리지 않습니다. 크롬에서 열리는 파일인지 확인해 주세요.'); first.catch(() => {});
-  const q = await pane({ box, blob, wide, o: { ratio: W / wide, shoot: true, ...o }, say(m) { for (const k of ['ready', 'size', 'probe', 'photo', 'calm']) if (m[k] != null && ring.has(k)) ring.get(k)(m[k]); } });
-  const ask = (m, k, ms = 9000) => { const w = wait(k, ms, '이 HTML의 사진을 찍지 못했습니다.'); q.send(m); return w; }; return { ...q, first, ask, photo: async high => { const u = await ask({ photo: W, high }, 'photo', 20000); return u ? (await fetch(u)).blob() : null; } };
+  let read = []; const q = await pane({ box, blob, wide, o: { ratio: W / wide, shoot: true, ...o }, say(m) { if (m.read) read = m.read; for (const k of ['ready', 'size', 'probe', 'photo', 'calm']) if (m[k] != null && ring.has(k)) ring.get(k)(m[k]); } });
+  const ask = (m, k, ms = 9000) => { const w = wait(k, ms, '이 HTML의 사진을 찍지 못했습니다.'); q.send(m); return w; }; return { ...q, first, ask, said: () => heads(read), photo: async high => { const u = await ask({ photo: W, high }, 'photo', 20000); return u ? (await fetch(u)).blob() : null; } };
 }
 const bright = async b => { const im = await createImageBitmap(b), c = document.createElement('canvas'); c.width = 16; c.height = 9; const g = c.getContext('2d'); g.drawImage(im, 0, 0, im.width, Math.min(im.height, im.width * H / W), 0, 0, 16, 9); const d = g.getImageData(0, 0, 16, 9).data; let l = 0; for (let i = 0; i < d.length; i += 4) l += d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11; return l / 144 > 140; };
 const blank = name => new Promise(ok => { const c = document.createElement('canvas'); c.width = 960; c.height = 540; const g = c.getContext('2d'); g.fillStyle = '#F1EFEA'; g.fillRect(0, 0, 960, 540); g.fillStyle = '#12183F'; g.font = '600 44px Pret, sans-serif'; g.textAlign = 'center'; g.fillText(name.slice(0, 24), 480, 285); c.toBlob(ok, 'image/jpeg', .9); });
@@ -84,13 +85,13 @@ export async function look(blob) {
     // 한 화면에 다 들어오는 것 가운데 글씨가 가장 큰 크기. 아래로 길게 이어지는 화면은 크게 띄우고 밀어서 본다
     const s = l.find(s => s.fits && (s.x < W || s.stuck)) || l.find(s => s.wide && !s.stuck) || l.at(-1), w = s.x; if (w !== l.at(-1).x) { q.set(w); await rest(350); }
     const tall = s.fits || s.stuck ? 0 : Math.min(s.h, 9000), face = await q.photo(tall), { count, ...how } = await q.ask({ probe: 1 }, 'probe', 90000);
-    return { count, web: { w, ...(tall && count === 1 ? { h: Math.round(tall * W / w) } : {}), ...how }, face };
+    return { count, web: { w, ...(tall && count === 1 ? { h: Math.round(tall * W / w) } : {}), ...how }, face, head: q.said() };
   } finally { q.close(); }
 }
-// 쪽마다 사진. put(쪽, 그림) · on(끝낸 쪽, 전체) · ask(): 그만두라고 했는지 → { count, cut, web, tone 쪽마다 밝은지, light, size } 또는 null
+// 쪽마다 사진. put(쪽, 그림) · on(끝낸 쪽, 전체) · ask(): 그만두라고 했는지 → { count, cut, web, tone 쪽마다 밝은지, light, size, head 쪽마다 눈에 띄는 글 } 또는 null
 export async function shoot(blob, { seen, name, put, on, ask }) {
-  const { count, web, face } = seen || await look(blob); let tone = '', size = blob.size; const keep = async (n, b) => { b = b || await blank(name); await put(n, b); size += b.size; tone += await bright(b) ? '1' : '0'; on(n + 1, count); };
-  if (count === 1) await keep(0, face);
-  else { const q = await studio(blob, web.w, { way: web.way, key: web.key, base: web.base }); try { await q.first; for (let n = 0; n < count; n++) { if (ask()) return null; await q.ask({ turn: n, q: n + 1, calm: 1 }, 'calm', 15000); await keep(n, await q.photo(0)); } } finally { q.close(); } }
-  return ask() ? null : { count, cut: Math.ceil(blob.size / PIECE), web, tone, light: [...tone].filter(x => x === '1').length * 2 > count, size };
+  const { count, web, face, head: one } = seen || await look(blob), head = []; let tone = '', size = blob.size; const keep = async (n, b) => { b = b || await blank(name); await put(n, b); size += b.size; tone += await bright(b) ? '1' : '0'; on(n + 1, count); };
+  if (count === 1) { await keep(0, face); head.push(one || ''); }
+  else { const q = await studio(blob, web.w, { way: web.way, key: web.key, base: web.base }); try { await q.first; for (let n = 0; n < count; n++) { if (ask()) return null; await q.ask({ turn: n, q: n + 1, calm: 1 }, 'calm', 15000); await keep(n, await q.photo(0)); head.push(q.said()); } } finally { q.close(); } }
+  return ask() ? null : { count, cut: Math.ceil(blob.size / PIECE), web, tone, light: [...tone].filter(x => x === '1').length * 2 > count, size, head };
 }

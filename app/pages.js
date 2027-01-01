@@ -33,6 +33,14 @@ export async function leaf(doc, n, w, cv = document.createElement('canvas')) {
   const page = await doc.getPage(n), v = page.getViewport({ scale: w / page.getViewport({ scale: 1 }).width }); cv.width = Math.round(v.width); cv.height = Math.round(v.height); await page.render({ canvasContext: cv.getContext('2d'), viewport: v }).promise; page.cleanup(); return cv;
 }
 
+// 쪽마다 글자와 그 자리. 대본을 나누고 쪽 번호를 읽을 때 쓴다(talk.js)
+export async function words(doc) {
+  const out = []; for (let n = 1; n <= doc.numPages; n++) {
+    const page = await doc.getPage(n), v = page.getViewport({ scale: 1 }), [a, b, c, d, e, f] = v.transform, { items } = await page.getTextContent();
+    out.push({ w: v.width, h: v.height, items: items.filter(i => i.str).map(({ str, transform: t, width, height }) => ({ s: str, x: a * t[4] + c * t[5] + e, y: b * t[4] + d * t[5] + f, w: width, h: height })) }); page.cleanup();
+  } return out;
+}
+
 // big: 칠판에 띄우지 않고 혼자 읽을 것 · put(번호, 그림): 둘 곳 · on(끝낸 쪽, 전체 쪽) · ask(): 그만두라고 했는지. 돌려주는 것: { count, light, size, names } 또는 null(그만둠)
 export async function draw({ doc, list, big, put, on, ask }) {
   const cv = document.createElement('canvas'), count = list.length; let size = 0, light = 0;

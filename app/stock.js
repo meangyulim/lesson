@@ -13,6 +13,14 @@ export function openStock({ store, uid, sh, drive, find, why, pick }) {
   const shots = async (id, file, name, seen, on, ask) => { await keep(id, 'html', file); return (await web()).shoot(file, { seen, name, put: (n, b) => keep(id, n, b), on: (n, all) => on(`${n} / ${all}쪽 사진을 찍는 중입니다`, n / all), ask }); };
   const pictures = async (id, pdf, split, big, on, ask) => { const m = await paper(); return m.draw({ doc: pdf.doc, list: m.order(pdf.tall, split), big, put: (n, b) => keep(id, n, b), on: (n, all) => on(`${n} / ${all}쪽`, n / all), ask }); };
   const print = (kind, id, title) => kind === 'ppt' ? drive.toPdf(id, title) : kind === 'slide' ? drive.print(id) : drive.get(id);      // 드라이브에 있는 것을 PDF로 받는다
+  /* 글을 읽어 둔다. 칠판에 띄울 것은 쪽마다 찍힌 번호와 제목, 나만 볼 것은 슬라이드마다 나눈 대본 → { read } 이름표에 더할 것. 읽지 못해도 자료는 그대로 쓴다 */
+  const learn = async (id, role, { doc, names, head }) => {
+    if (role === 'pupil') return {}; try {
+      if (head) { if (role !== 'board') return {}; await sh.setRead(id, { no: head.map(() => 0), head }); return { read: 1 }; }
+      const [m, t] = await Promise.all([paper(), import('./talk.js')]), p = await m.words(doc); if (role === 'board') { await sh.setRead(id, t.marks(p, names)); return { read: 1 }; }
+      const say = t.talk(p) || []; await sh.setRead(id, { say: say.map(({ n, page, head }) => ({ n, page, head })) }, Object.fromEntries(say.filter(s => s.text).map(s => [s.n, s.text]))); return { read: say.length };      // 0: 번호가 없어 나누지 못한 것
+    } catch (e) { console.warn('[대본]', e); return {}; }
+  };
   const line = [], jobs = new Map(); let busy = false, hot = null;
   const self = {
     drive, here, say, link, pick, jobs, tell() {},
@@ -43,9 +51,10 @@ export function openStock({ store, uid, sh, drive, find, why, pick }) {
         else if (cloud && !lost && !from) up = put().catch(e => { lost = say(e); });
         let made = null; if (!ask()) { if (kind === 'file') made = { count: 0, size: file.size }; else if (kind === 'html') made = await shots(id, file, title, seen, on, ask); else { pdf = await (await paper()).readPdf(body || file); made = await pictures(id, pdf, split && to.role === 'board', to.role !== 'board', on, ask); } }
         if (!made) { await undo(); return null; }
+        const { head, ...rest } = made, read = kind === 'file' ? {} : await learn(id, to.role, kind === 'html' ? { head } : { doc: pdf.doc, names: made.names });
         if (up) { on('드라이브에 보관하는 중입니다', 1); await up; }
         if (!src && kind !== 'html') await here.put(id, 'src', file);            // 원본은 드라이브에 갈 때까지 이 기기에 둔다
-        await sh.setDeck(id, { title, ...to, ...made, kind, name: file.name, t: store.now(), ...(src ? { file: src } : {}), ...(from ? { mine: true } : {}) });
+        await sh.setDeck(id, { title, ...to, ...rest, ...read, kind, name: file.name, t: store.now(), ...(src ? { file: src } : {}), ...(from ? { mine: true } : {}) });
         if (src && !from) drive.home(sh.set(to.set)).then(v => sh.setDir(to.set, v)).catch(() => {});
         if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
         return { id, lost };
@@ -57,14 +66,20 @@ export function openStock({ store, uid, sh, drive, find, why, pick }) {
       try {
         if (l.kind === 'html') {
           if (!room) { on(drive.on ? '' : OPEN, 0); await wait; on('드라이브에서 받는 중입니다', .05); } const b = room ? new Blob(await Promise.all(Array.from({ length: l.cut }, (_, k) => pic(store, room, box + k))), { type: 'text/html' }) : await drive.get(l.file), made = await shots(id, b, l.title, null, on, ask);
-          if (!made) { await here.drop(id); return null; } if (!room) { const { live, ...rest } = tag; await sh.setDeck(id, { ...rest, ...made }); } return { id };
+          if (!made) { await here.drop(id); return null; } if (!room) { const { live, ...rest } = tag, { head, ...now } = made; await sh.setDeck(id, { ...rest, ...now, ...await learn(id, l.role, { head }) }); } return { id };
         }
         if (room) { for (let n = 0; n < l.count; n++) { if (ask()) { await here.drop(id); return null; } await here.put(id, n, await pic(store, room, box + n)); on(`${n + 1} / ${l.count}쪽`, (n + 1) / l.count); } return { id }; }
         on(drive.on ? '' : OPEN, 0); await wait; on('드라이브에서 받는 중입니다', .05); pdf = await (await paper()).readPdf(await print(l.kind, l.file, l.title));
         const made = await pictures(id, pdf, !!l.names, l.role !== 'board', on, ask); if (!made) { await here.drop(id); return null; }
-        if (made.count !== l.count || (made.names || '') !== (l.names || '')) { const { names, ...rest } = tag; await sh.setDeck(id, { ...rest, ...made }); }      // 드라이브에서 파일을 새 판으로 바꿔 두었을 때
+        const changed = made.count !== l.count || (made.names || '') !== (l.names || ''), read = changed || l.read == null ? await learn(id, l.role, { doc: pdf.doc, names: made.names }) : {};      // changed: 드라이브에서 파일을 새 판으로 바꿔 두었을 때
+        if (changed) { const { names, ...rest } = tag; await sh.setDeck(id, { ...rest, ...made, ...read }); } else if (read.read != null) await sh.patch(id, read);
         return { id };
       } catch (e) { await here.drop(id).catch(() => {}); throw e; } finally { if (pdf) pdf.doc.destroy(); }
+    },
+    /* 글을 아직 읽지 않았거나 다시 읽을 자료. 원본이 드라이브에 있으면 받아 온다 */
+    async study(x, on = () => {}) {
+      const wait = x.file ? link() : null; on(wait && !drive.on ? OPEN : '', 0); await wait; on('글을 읽는 중입니다', .3); const b = x.file ? await print(x.kind, x.file, x.title) : await own(x); if (!b) throw fault('이 기기에 원본이 없습니다. 자료를 넣은 기기에서 눌러 주세요.');
+      const { doc } = await (await paper()).readPdf(b); try { const r = await learn(x.id, x.role, { doc, names: x.names }); if (r.read == null) throw fault('이 파일의 글을 읽지 못했습니다.'); await sh.patch(x.id, r); return { id: x.id, ...r }; } finally { doc.destroy(); }
     },
     /* 이 기기에만 있던 원본을 드라이브로 */
     async safe(l, on) {

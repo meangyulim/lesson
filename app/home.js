@@ -5,6 +5,7 @@ import { icon } from './icons.js';
 import { view, hand } from './view.js';
 import { adder, dropped, sort } from './put.js';
 import { back, sum, lay, load, listed } from './parts.js';
+import { match } from './talk.js';
 const day = t => new Date(t).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' }), PREP = { key: 'prep', name: '수업 준비' }, LAST = 'lesson:subject';
 const art = (n, alt = '') => `<img src="app/art/${n}.webp" alt="${alt}">`, SOON = 5400000, MONTH = 30 * 86400000;      // 1시간 반 안에 다시 열면 묻지 않고 잇는다
 const ROLE = { board: ['칠판에 띄울 것', '이 순서대로 넘어갑니다'], me: ['나만 볼 것', '아이패드에만 나오고 칠판에는 나오지 않습니다'], pupil: ['학생에게 줄 것', '내려받아 인쇄하거나 보냅니다'] };
@@ -31,6 +32,15 @@ export async function choose({ sh, memo, dev, auto, practice, script, ready, sto
     const subjects = () => [...new Set(d.sets.map(s => s.subject))].sort((a, b) => !a - !b || a.localeCompare(b, 'ko')), chosen = () => { const l = subjects(); if (l.includes(subj)) return subj; const t = s => Math.max(0, ...s.items.map(x => x.t || 0), ...Object.values(d.when[s.id] || {}).map(w => w.t || 0)), s = [...d.sets].sort((a, b) => t(b) - t(a))[0]; return s ? s.subject : ''; };      // 고른 적이 없으면 가장 나중에 쓴 수업의 과목
     // 이 수업에 보일 반: 과목이 같은 반, 과목을 정하지 않은 반, 이미 이 수업을 한 반
     const rooms = s => d.classes.filter(c => !c.of || c.of === s.subject || wrote(s.id, c.key).t);
+
+    /* 대본: 「나만 볼 것」의 PDF를 슬라이드마다 나누고 칠판에 띄울 것과 짝을 짓는다. 아직 읽지 않은 것은 구글 창 없이 읽을 수 있으면 여기서 조용히 읽는다 */
+    const ties = new Map(), text = x => ['pdf', 'ppt', 'slide'].includes(x.kind) && x.role !== 'pupil', unread = s => s.items.some(x => x.role === 'me' && text(x)) ? s.items.filter(x => text(x) && x.read == null) : [];
+    const tie = async s => {
+      const key = JSON.stringify(s.items.map(x => [x.id, x.role, x.read, x.t])); if ((ties.get(s.id) || {}).key === key) return; ties.set(s.id, { key }); let fresh = false;
+      for (const x of unread(s)) if (!over && (x.file ? stock.drive.on : await stock.own(x))) try { await stock.study(x); fresh = true; } catch (e) { console.warn('[대본]', e); } if (over) return; if (fresh) { await look().catch(() => {}); return calm(); }
+      const me = s.items.filter(x => x.role === 'me' && x.read), read = me.length ? await sh.reads([...s.board, ...me]) : new Map(); ties.set(s.id, { key, on: new Set([...match(s.items, id => read.get(id)).values()].map(m => m.id)) }); calm();
+    };
+    const calm = () => { if (!over && tab === 'set' && !menu && !mode && !put.on) draw(); }, told = (s, x) => { const { on } = ties.get(s.id) || {}; return x.role !== 'me' || !x.count || !on || text(x) && x.read == null ? '' : on.has(x.id) ? '수업 중에 쪽마다 나옵니다' : '수업 중에는 「⋯」에서 봅니다'; };
 
     /* 그림: 한 번 만든 것을 계속 써서 다시 그려도 깜빡이지 않는다 */
     const pic = id => {
@@ -75,7 +85,7 @@ export async function choose({ sh, memo, dev, auto, practice, script, ready, sto
 
     /* ───── 수업 하나: 왼쪽은 자료, 오른쪽은 반 ───── */
     const form = (name, v, go, max) => `<form id="add" class="room edit"><input id="nm" maxlength="${max}" autocomplete="off" value="${esc(v)}" placeholder="${name}" aria-label="${name}"><button class="main">${go}</button><button type="button" class="wax" data-a="shut">취소</button></form>`;
-    const about = x => [x.kind === 'made' ? `예시 장면 ${x.count}개` : sort(x.kind, x.name), x.kind !== 'made' && x.count ? `${x.count}쪽` : '', !has(x) ? '이 기기에 없음' : x.kind !== 'made' && !x.file ? '이 기기에만 있음' : ''].filter(Boolean).join(', ');
+    const about = x => [x.kind === 'made' ? `예시 장면 ${x.count}개` : sort(x.kind, x.name), x.kind !== 'made' && x.count ? `${x.count}쪽` : '', told(of(cur), x), !has(x) ? '이 기기에 없음' : x.kind !== 'made' && !x.file ? '이 기기에만 있음' : ''].filter(Boolean).join(', ');
     const item = (x, i) => mode === 'name' && menu && menu.key === x.id ? form('자료 이름', x.title, '바꾸기', 60)
       : `<div class="mat ${has(x) ? '' : 'far'}"><button class="see" data-o="${esc(x.id)}">${x.role === 'board' ? `<i>${i + 1}</i>` : ''}<span class="face" data-pic="${esc(x.id)}"></span><span class="what"><b>${esc(x.title)}</b><small>${about(x)}</small></span></button><button class="dots" data-m="${esc(x.id)}" data-k="mat" aria-label="${esc(x.title)} 더 보기">${icon('more', 24)}</button></div>`;
     const tile = (s, x) => {
@@ -87,7 +97,7 @@ export async function choose({ sh, memo, dev, auto, practice, script, ready, sto
     const choose1 = t => `<label class="up main">${icon('plus', 20)}${t}<input type="file" id="file" multiple></label>`;
     const inside = () => {
       const s = of(cur), miss = lack(s.items), block = lack(s.board), lost = miss.filter(x => !x.file && !(whole && going.id === s.id)), part = k => s.items.filter(x => x.role === k);
-      const mats = Object.keys(ROLE).map(k => { const l = part(k); return !l.length && (k !== 'board' || !s.items.length) ? '' : `<section class="sec"><h3>${ROLE[k][0]}<small>${l.length ? ROLE[k][1] : ''}</small></h3>${l.map(item).join('') || '<p class="info">아직 없습니다. 자료의 「⋯」에서 자리를 옮길 수 있습니다.</p>'}</section>`; }).join('');
+      const mats = Object.keys(ROLE).map(k => { const l = part(k); return !l.length && (k !== 'board' || !s.items.length) ? '' : `<section class="sec"><h3>${ROLE[k][0]}<small>${l.length ? ROLE[k][1] : ''}</small></h3>${l.map(item).join('') || '<p class="info">아직 없습니다. 자료의 「⋯」에서 자리를 옮길 수 있습니다.</p>'}${k === 'me' && unread(s).length ? '<p class="info">대본을 아직 쪽마다 나누지 않았습니다.</p><button class="wax" data-a="study">지금 나누기</button>' : ''}</section>`; }).join('');
       const runs = block.length ? `<div class="lack"><p>${block.length === 1 ? `「${esc(block[0].title)}」이` : `자료 ${block.length}개가`} 이 기기에 없습니다.</p>${miss.length > lost.length ? '<button class="main" data-a="bring">이 기기로 받기</button>' : ''}${lost.length ? `<p class="bad">${lost.map(x => `「${esc(x.title)}」`).join(', ')}은 넣은 기기에만 있습니다. 그 기기에서 「원본을 드라이브에 보관」을 누르면 여기서도 받을 수 있습니다.</p>` : ''}</div>`
         : !s.board.length ? '<div class="lack"><p>칠판에 띄울 것을 넣으면 반을 골라 시작할 수 있습니다.</p></div>'
         : `<div class="rooms">${[PREP, ...rooms(s)].map(x => tile(s, x)).join('')}${mode === 'add' ? form('반 이름 (예: 3-2)', '', '더하기', 20) : `<button class="plus" data-a="add">${icon('plus', 20)}반 더하기</button>${rooms(s).length ? '' : '<p class="info">수업하는 반을 더해 두면 진도와 글씨가 반마다 따로 남습니다.</p>'}`}</div>`;
@@ -101,11 +111,13 @@ export async function choose({ sh, memo, dev, auto, practice, script, ready, sto
       if (!menu || mode) return ''; const { kind, key, ask, x, y } = menu, s = of(cur), at = `<div id="menu" class="sheet" style="left:${x}px;top:${y}px">`, c = kind === 'room' && room(key), m = kind === 'mat' && s.items.find(x => x.id === key), w = c ? wrote(s.id, key) : {}, k = c && (d.kept[s.id] || {})[key], mate = m ? s.items.filter(x => x.role === m.role) : [], i = mate.indexOf(m);
       const q = { new: () => [`「${esc(c.name)}」의 글씨를 지우고 새로 시작할까요?`, `이 수업에서 쓴 글씨 ${w.c}획이 지워집니다. 되돌릴 수 없습니다.${k ? ' 드라이브에 보관한 PDF는 그대로 있습니다.' : ''}`, '지우고 시작'],
         kill: () => [`「${esc(c.name)}」 반을 지울까요?`, '이 반에 쓴 글씨가 모든 수업에서 지워집니다. 되돌릴 수 없습니다. 드라이브에 보관한 PDF는 그대로 있습니다.', '지우기'],
-        gone: () => m.kind === 'made' ? ['예시 장면을 뺄까요?', '이 장면에 쓴 글씨가 지워집니다. 장면은 첫 화면의 「숨긴 예시 다시 보이기」로 되살릴 수 있습니다.', '빼기'] : [`「${esc(m.title)}」을 지울까요?`, `${m.count ? '여기에 쓴 모든 반의 글씨와 대본도 지워집니다. ' : ''}되돌릴 수 없습니다.${m.file ? ' 드라이브의 원본은 그대로 있습니다.' : ''}`, '지우기'],
+        gone: () => m.kind === 'made' ? ['예시 장면을 뺄까요?', '이 장면에 쓴 글씨가 지워집니다. 장면은 첫 화면의 「숨긴 예시 다시 보이기」로 되살릴 수 있습니다.', '빼기'] : [`「${esc(m.title)}」을 지울까요?`, `${m.role === 'me' ? m.read > 0 ? '쪽마다 나눠 둔 대본도 지워집니다. ' : '' : m.count ? '여기에 쓴 모든 반의 글씨와 대본도 지워집니다. ' : ''}되돌릴 수 없습니다.${m.file ? ' 드라이브의 원본은 그대로 있습니다.' : ''}`, '지우기'],
+        move: () => [`「${esc(m.title)}」을 옮길까요?`, '쪽마다 나눠 둔 대본이 지워집니다. 사이트에서 고친 글도 함께 지워집니다. 파일은 그대로 있습니다.', '옮기기'],
+        reread: () => [`「${esc(m.title)}」을 다시 읽을까요?`, '사이트에서 고친 대본은 지워지고, 파일에 적힌 대로 바뀝니다.', '다시 읽기'],
         drop: () => s.made && s.items.length === 1 ? ['이 예시를 숨길까요?', '예시에 쓴 글씨가 지워집니다. 예시는 첫 화면 아래에서 다시 보이게 할 수 있습니다.', '숨기기'] : [`「${esc(s.title)}」 수업을 지울까요?`, `자료 ${s.items.length}개와 모든 반의 글씨, 대본이 함께 지워집니다. 되돌릴 수 없습니다. 드라이브에 보관한 파일은 그대로 있습니다.`, '지우기'] }[ask];
       if (q) { const [a, b, go] = q(); return `${at}<h3>${a}</h3><p>${b}</p><div class="acts"><button class="danger wax" data-a="${ask}!">${go}</button><button class="wax" data-a="shut">그만두기</button></div></div>`; }
       const list = c ? [k && ['see', '필기 PDF 보기'], w.c && !safe(s.id, key) && ['keep', '필기를 드라이브에 보관'], w.c && ['new', '글씨를 지우고 새로 시작'], key !== 'prep' && ['rename', '반 이름 바꾸기'], key !== 'prep' && ['kill', '반 지우기']]
-        : m ? [m.count && has(m) && m.kind !== 'made' && ['show', '보기'], i > 0 && ['up', '앞으로 옮기기'], i < mate.length - 1 && ['down', '뒤로 옮기기'], ...(m.kind === 'made' ? [] : Object.keys(ROLE).filter(r => r !== m.role && (r !== 'board' || m.count)).map(r => ['to-' + r, `「${ROLE[r][0]}」으로 옮기기`])), m.kind !== 'made' && ['name', '이름 바꾸기'], m.kind !== 'made' && ['give', '원본 내려받기'], m.kind !== 'made' && !m.file && ['safe', '원본을 드라이브에 보관'], ['gone', m.kind === 'made' ? '빼기' : '지우기']]
+        : m ? [m.count && has(m) && m.kind !== 'made' && ['show', '보기'], m.role === 'me' && m.read > 0 && ['reread', '대본 다시 읽기'], i > 0 && ['up', '앞으로 옮기기'], i < mate.length - 1 && ['down', '뒤로 옮기기'], ...(m.kind === 'made' ? [] : Object.keys(ROLE).filter(r => r !== m.role && (r !== 'board' || m.count)).map(r => ['to-' + r, `「${ROLE[r][0]}」으로 옮기기`])), m.kind !== 'made' && ['name', '이름 바꾸기'], m.kind !== 'made' && ['give', '원본 내려받기'], m.kind !== 'made' && !m.file && ['safe', '원본을 드라이브에 보관'], ['gone', m.kind === 'made' ? '빼기' : '지우기']]
         : [['edit', '이름과 과목 바꾸기'], s.board.length && !lack(s.board).length && ['script', '대본 쓰기'], ['drop', s.made && s.items.length === 1 ? '예시 숨기기' : '수업 지우기']];
       return `${at}${list.filter(Boolean).map(([a, t]) => `<button data-a="${a}">${t}</button>`).join('')}</div>`;
     };
@@ -135,7 +147,7 @@ export async function choose({ sh, memo, dev, auto, practice, script, ready, sto
     // 원본을 받아 건넨다. 드라이브에 있으면 구글 창이 뜰 수 있어 누른 그 순간에 시작한다
     const get = async (name, f) => { const wait = stock.link(); try { await wait; await hand(await f(), name); } catch (e) { bad = stock.say(e); draw(); } };
     const give = async x => { const own = await stock.own(x).catch(() => null); own ? hand(own, x.name || x.title) : get(x.name || x.title, () => stock.orig(x)); };
-    const open = x => { if (x.kind === 'made') return; if (!x.count) return x.file ? get(x.name || x.title, () => stock.orig(x)) : give(x); if (!has(x)) return; view({ title: x.title, pages: { count: x.count, get: n => stock.here.get(x.id, n) }, act: { name: '원본 내려받기', stay: true, run: () => x.file ? get(x.name || x.title, () => stock.orig(x)) : give(x) }, say: stock.say }); };
+    const open = x => { if (x.kind === 'made') return; if (!x.count) return x.file ? get(x.name || x.title, () => stock.orig(x)) : give(x); if (!has(x)) return x.file || whole && going.id === cur ? void bring(of(cur), [x]) : (bad = '이 자료는 넣은 기기에만 있습니다. 그 기기에서 「원본을 드라이브에 보관」을 누르면 여기서도 받을 수 있습니다.', draw()); view({ title: x.title, pages: { count: x.count, get: n => stock.here.get(x.id, n) }, act: { name: '원본 내려받기', stay: true, run: () => x.file ? get(x.name || x.title, () => stock.orig(x)) : give(x) }, say: stock.say }); };
 
     /* ───── 선생님 관리, 로그아웃 ───── */
     const crewPage = () => `<header class="top"><h2>선생님 관리</h2></header>${!team ? '<p class="info">불러오는 중입니다.</p>' : `<h3>사용 신청</h3>${team.asks.length ? `<ul>${team.asks.map(x => `<li class="man"><b>${esc(x.name)}</b><span>${esc(x.mail)}</span><button class="main" data-a="admit" data-u="${esc(x.uid)}">허용</button><button class="wax" data-a="refuse" data-u="${esc(x.uid)}">거절</button></li>`).join('')}</ul>` : '<p class="info">새 신청이 없습니다.</p>'}
@@ -150,7 +162,7 @@ export async function choose({ sh, memo, dev, auto, practice, script, ready, sto
     const put = adder({ sh, stock, draw: () => draw(), subjects: () => subjects().filter(Boolean), leave: async (id, say) => { await look().catch(() => {}); loaded = ''; enter(id ?? cur, say); } });
     // 오래 걸리는 일. 누른 그 순간에 시작해야 구글 창이 뜬다
     const run = async (title, tasks, what) => { const o = await put.run(title, tasks); await look().catch(() => {}); put.end(); for (const k of [...pics.keys()]) if (pics.get(k).className === 'none') pics.delete(k); loaded = ''; bad = put.told(o, what); draw(); };
-    const bring = s => { const inRoom = whole && going.id === s.id ? whole : [], l = lack(s.items).map(x => inRoom.find(p => p.id === x.id) ? { ...x, box: inRoom.find(p => p.id === x.id).box, live: true } : x).filter(x => x.live || x.file); if (l.some(x => !x.live)) stock.link().catch(() => {}); return run(s.title, l.map(x => [x.title, (say, ask) => stock.bring(x, x.live ? d.open.room : null, say, ask)]), '받지'); };
+    const bring = (s, some = s.items) => { const inRoom = whole && going.id === s.id ? whole : [], l = lack(some).map(x => inRoom.find(p => p.id === x.id) ? { ...x, box: inRoom.find(p => p.id === x.id).box, live: true } : x).filter(x => x.live || x.file); if (l.some(x => !x.live)) stock.link().catch(() => {}); return run(s.title, l.map(x => [x.title, (say, ask) => stock.bring(x, x.live ? d.open.room : null, say, ask)]), '받지'); };
     const crewed = async f => { try { if (f) await f(); team = await crew.look(); } catch { bad = '저장하지 못했습니다. 인터넷을 확인해 주세요.'; } if (tab === 'crew') mode = ''; if (!put.on && !menu && !mode) draw(); };
     const write = async (f, no = '저장하지 못했습니다. 인터넷을 확인해 주세요.') => { try { await f(); await look(); } catch { bad = no; } mode = ''; menu = null; draw(); };
 
@@ -163,7 +175,7 @@ export async function choose({ sh, memo, dev, auto, practice, script, ready, sto
       const q = s => box.querySelector(s), f = q('#add'), s = q('#menu'); q('main').scrollTop = y;
       box.querySelectorAll('[data-pic]').forEach(h => h.append(pic(h.dataset.pic)));
       if (s) { const r = s.getBoundingClientRect(); if (r.bottom > innerHeight - 12) s.style.top = Math.max(12, innerHeight - 12 - r.height) + 'px'; if (r.right > innerWidth - 12) s.style.left = innerWidth - 12 - r.width + 'px'; if (r.left < 12) s.style.left = '12px'; }
-      if (put.on) return put.wire(box); const file = q('#file'); if (file) { file.onclick = e => { if (locked(of(cur))) e.preventDefault(); }; file.onchange = () => { const l = [...file.files]; file.value = ''; put.files(l, of(cur)); }; } if (tab === 'set' && loaded !== cur && !lack(of(cur).board).length) { loaded = cur; ready(of(cur)); }
+      if (put.on) return put.wire(box); if (tab === 'set') tie(of(cur)).catch(e => console.warn('[대본]', e)); const file = q('#file'); if (file) { file.onclick = e => { if (locked(of(cur))) e.preventDefault(); }; file.onchange = () => { const l = [...file.files]; file.value = ''; put.files(l, of(cur)); }; } if (tab === 'set' && loaded !== cur && !lack(of(cur).board).length) { loaded = cur; ready(of(cur)); }
       if (!f) return; q('#nm').focus(); q('#nm').select();
       f.onsubmit = e => {
         e.preventDefault(); const v = q('#nm').value.trim(), what = mode, key = menu && menu.key, set = of(cur); if (!v) { mode = ''; menu = null; return draw(); }
@@ -181,6 +193,7 @@ export async function choose({ sh, memo, dev, auto, practice, script, ready, sto
       go() { const on = () => done({ ...d.open, dev }); if (!going || whole || !lack(going.board).length) return on(); enter(going.id); bring(going).then(() => { if (!lack(of(going.id).board).length) on(); }); },
       again() { const r = recent(); pick(r.s, r.c); },
       bye() { last = null; draw(); }, last: () => stock.keep(last.lesson, last), seen: () => see(last.lesson, last.key), see(s, key) { menu = null; draw(); see(s.id, key); }, keep(s, key) { menu = null; stock.keep(s.id, room(key)); draw(); }, late() { for (const [x, y] of late(true)) stock.keep(x, y); draw(); },
+      study(s) { const l = unread(s); if (l.some(x => x.file)) stock.link().catch(() => {}); run(s.title, l.map(x => [x.title, say => stock.study(x, say)]), '읽지'); }, 'reread!'(s, key) { const x = s.items.find(x => x.id === key); menu = null; ties.delete(s.id); if (x.file) stock.link().catch(() => {}); run(x.title, [[x.title, say => stock.study(x, say)]], '읽지'); },
       bring: s => bring(s), safe(s, key) { const x = s.items.find(x => x.id === key); menu = null; run(x.title, [[x.title, say => stock.safe(x, say)]], '보관하지'); }, script(s) { menu = null; draw(); script(s); }, show(s, key) { menu = null; draw(); open(s.items.find(x => x.id === key)); }, give(s, key) { menu = null; draw(); const x = s.items.find(x => x.id === key); x.file ? get(x.name || x.title, () => stock.orig(x)) : give(x); },
       admit(s, key, b) { const x = [...team.asks, ...team.all].find(x => x.uid === b.dataset.u); b.disabled = true; crewed(() => crew.admit(x)); }, refuse: (s, k, b) => crewed(() => crew.refuse(b.dataset.u)), oust: (s, k, b) => crewed(() => crew.drop(b.dataset.u)), 'ask-out'(s, k, b) { mode = b.dataset.u; draw(); }, leave(s, k, b) { b.disabled = true; logout(); },
       'new!': (s, key) => pick(s, room(key), true),
@@ -188,8 +201,9 @@ export async function choose({ sh, memo, dev, auto, practice, script, ready, sto
       'gone!'(s, key, b) { b.disabled = true; write(async () => { if (d.open && d.open.lesson === s.id) await sh.forget(d.open); if (!sh.named(s.id) && s.items.length > 1) await sh.saveSet(s.id, s); await (s.items.length === 1 && !sh.named(s.id) ? stock.removeSet(s) : stock.remove(key)); loaded = ''; }, '지우지 못했습니다. 인터넷을 확인해 주세요.'); },
       'drop!'(s, key, b) { b.disabled = true; write(async () => { if (d.open && d.open.lesson === s.id) await sh.forget(d.open); await stock.removeSet(s); if (last && last.lesson === s.id) last = null; }, '지우지 못했습니다. 인터넷을 확인해 주세요.'); }
     };
-    for (const a of ['new', 'kill', 'gone', 'drop']) ACT[a] = () => { menu.ask = a; draw(); };
-    for (const r of Object.keys(ROLE)) ACT['to-' + r] = (s, key) => { loaded = ''; write(() => sh.patch(key, { role: r, at: Math.max(...s.items.map(x => x.at || 0)) + 1 })); };
+    for (const a of ['new', 'kill', 'gone', 'drop', 'reread']) ACT[a] = () => { menu.ask = a; draw(); };
+    const shift = (s, key, r) => { loaded = ''; write(() => sh.move(key, r, Math.max(...s.items.map(x => x.at || 0)) + 1)); }; ACT['move!'] = (s, key) => shift(s, key, menu.to);
+    for (const r of Object.keys(ROLE)) ACT['to-' + r] = (s, key) => { const x = s.items.find(x => x.id === key); if (x.role === 'me' && x.read > 0) { Object.assign(menu, { ask: 'move', to: r }); draw(); } else shift(s, key, r); };
     for (const [a, by] of [['up', -1], ['down', 1]]) ACT[a] = (s, key) => { const l = s.items.map(x => x.id), role = s.items.find(x => x.id === key).role, same = s.items.filter(x => x.role === role).map(x => x.id), i = l.indexOf(key), j = l.indexOf(same[same.indexOf(key) + by]); [l[i], l[j]] = [l[j], l[i]]; loaded = ''; write(() => sh.order(l)); };
     // 열려 있는 수업의 자료 차례를 바꾸면 칠판과 어긋난다. 먼저 끝내게 한다
     const FIX = ['up', 'down', 'to-board', 'to-me', 'to-pupil', 'pick', 'gone', 'drop'], locked = s => { if (!(d.open && s && d.open.lesson === s.id)) return false; menu = null; bad = '이 수업이 열려 있습니다. 수업을 끝낸 뒤에 자료를 바꿔 주세요.'; draw(); return true; };
