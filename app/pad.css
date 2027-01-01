@@ -1,6 +1,6 @@
 /* 선생님 화면. 일하는 자리는 희고 반듯하게 두고, 로고에서는 색과 노란 선만 가져온다(docs/디자인/기준.md).
    남색 = 글 · 파랑 = 누르는 단추 · 노란 줄 = 지금 고른 것과 이어진 것 · 코랄 = 이음판 · 분필은 알릴 일이 있을 때만 작게 */
-.pad{--bg:#fff;--bar:#F7F6F2;--soft:#F1EFEA;--press:#E7E5DE;--desk:#E3E2DD;--ink:#12183F;--dim:#5F637C;--line:#E1DFD8;--blue:#3F63CF;--sun:#FFD22E;--coral:#FD9175;--warn:#B93416;--sat:env(safe-area-inset-top);--sab:env(safe-area-inset-bottom);background:var(--bg);color:var(--ink);color-scheme:light;font-weight:500}
+.pad{--bg:#fff;--bar:#F7F6F2;--soft:#F1EFEA;--press:#E7E5DE;--desk:#E3E2DD;--ink:#12183F;--dim:#5F637C;--line:#E1DFD8;--blue:#3F63CF;--sun:#FFD22E;--coral:#FD9175;--warn:#B93416;--tint:#D9E4FF;--sat:env(safe-area-inset-top);--sab:env(safe-area-inset-bottom);background:var(--bg);color:var(--ink);color-scheme:light;font-weight:500}
 .pad::before{content:"";position:fixed;left:0;right:0;top:0;height:var(--sat);background:var(--ink);z-index:20}      /* 홈 화면에서 열면 시계 글씨가 희다 */
 .pad ::selection{background:#FFE98A;color:var(--ink)}.pad .bad{color:var(--warn)!important}
 
@@ -20,26 +20,19 @@
 #bHome{max-width:170px}#bHome b{font-size:18px;font-weight:700;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis}#nav #bHome{padding:0 10px 0 2px;gap:0}
 #bZoom{font-weight:600;font-variant-numeric:tabular-nums}
 #tools{display:flex;align-items:stretch;min-width:0;overflow-x:auto;scrollbar-width:none;touch-action:pan-x}#tools::-webkit-scrollbar{display:none}
-.tray{display:flex;padding:0 8px}#tools .mid{display:flex;align-items:stretch}
+.tray{display:flex}#tools .mid{display:flex;align-items:stretch}
 
-/* 도구: 아래에 꽂혀 있다가 고르면 올라온다. 펜촉에는 고른 색이 묻는다 */
-.tool,.cray{position:relative;overflow:hidden;flex:none;width:57px}
-.tool i,.cray i{position:absolute;left:50%;top:0;height:var(--h);aspect-ratio:var(--a);transform:translate(-50%,var(--down,18px));transition:transform .16s;background:0 0/100% 100% no-repeat}
-.tool.on i,.cray.on i{transform:translate(-50%,var(--up,6px))}
-.tool::after,.cray::after{content:"";position:absolute;left:5px;right:5px;bottom:0;height:4px;border-radius:2px;background:var(--sun);transform:scaleX(0);transition:transform .16s}.tool.on::after,.cray.on::after{transform:none}
-.tool u{position:absolute;inset:0;background:var(--c);mix-blend-mode:multiply;-webkit-mask:0 0/100% 100% no-repeat;mask:0 0/100% 100% no-repeat}
-.t-hand{--h:68px;--a:192/235}.t-hand i{background-image:url(art/tool-hand.webp)}#tools:not(.web) .t-hand{display:none}
-.t-pen{--h:104px;--a:64/235}.t-pen i{background-image:url(art/tool-pen.webp)}.t-pen u{-webkit-mask-image:url(art/tip-pen.webp);mask-image:url(art/tip-pen.webp)}
-.t-mark{--h:94px;--a:110/235}.t-mark i{background-image:url(art/tool-mark.webp)}.t-mark u{-webkit-mask-image:url(art/tip-mark.webp);mask-image:url(art/tip-mark.webp)}
-.t-rub{--h:86px;--a:126/235}.t-rub i{background-image:url(art/tool-rub.webp)}
-.t-sel{--h:80px;--a:148/235}.t-sel i{background-image:url(art/tool-sel.webp)}
-.t-dot{--h:86px;--a:117/235}.t-dot i{background-image:url(art/tool-dot.webp)}
-.cray{--h:88px;--a:79/235;--down:25px;--up:9px}#tools .cray{width:41px;padding:0}.cray i{background:url(art/tool-crayon.webp) 0 0/100% 100% no-repeat,var(--c);background-blend-mode:multiply;-webkit-mask:url(art/tool-crayon.webp) 0 0/100% 100%;mask:url(art/tool-crayon.webp) 0 0/100% 100%}.cray::after{left:4px;right:4px}
-#tools .ink:not(.cray){flex:none;width:42px;display:grid;place-items:center}.ink:not(.cray) i{width:26px;height:26px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px rgba(18,24,63,.22)}.ink.on:not(.cray) i{box-shadow:inset 0 0 0 1px rgba(18,24,63,.22),0 0 0 3px var(--bar),0 0 0 5.5px var(--ink)}
-#tools .wide{flex:none;width:50px;display:grid;justify-items:center;align-content:center;color:var(--dim)}#tools .wide b{font-size:12.5px;font-weight:500;line-height:1;font-variant-numeric:tabular-nums}#tools .wide.on{color:var(--ink)}#tools .wide.on b{font-weight:700}
-.hoop{display:block;border:2px solid currentColor;border-radius:50%;margin:1px 0 4px}
-#tools .word{flex:none;padding:0 15px;color:var(--dim)}#tools .word.on{font-weight:700;color:var(--ink)}#tools .word.wax{align-self:center;height:44px;color:var(--ink)}#tools .say{align-self:center;color:var(--dim);padding:0 8px}
-#tools hr{flex:none;align-self:center;width:1px;height:28px;border:0;margin:0 9px;background:var(--line)}
+/* 도구: 굿노트의 문법을 따른다. 고른 도구는 옅은 파란 바탕, 고른 굵기는 회색 바탕, 고른 색은 둘레와 「⌄」(한 번 더 누르면 바꾸기) */
+.gear{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.gear .c{fill:var(--c,none)}.gear .r{fill:#FFB7A6}.gear .band{stroke:var(--c);stroke-width:4.6;stroke-linecap:butt}.gear .dot,.gear .glow{fill:var(--c);stroke:none}.gear .glow{opacity:.24}
+.tool,.wide,.ink,.knobs{flex:none;display:grid;place-items:center}.tool i,.wide i{display:grid;place-items:center;height:46px;transition:background .12s}
+.tool{width:50px}.tool i{width:46px;border-radius:13px}.tool.on i,.kinds .on i{background:var(--tint)}.tool.on .b,.kinds .on .b{fill:#fff}#tools:not(.web) .t-hand{display:none}
+.wide{width:47px}.wide i{width:44px;height:44px;border-radius:12px}.wide.on i{background:#E2E0D9}.rim{display:block;border:2.5px solid #8D90A3;border-radius:50%;background:#fff}.wide.on .rim{border-color:var(--blue)}
+.ink{width:41px}.ink i{width:27px;height:27px;display:grid;place-items:center;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px rgba(18,24,63,.2);transition:box-shadow .12s;color:#fff}.ink.pale i{color:var(--ink)}.ink svg{opacity:0;stroke-width:3}.ink.on svg{opacity:1}#tools .ink.on i{box-shadow:inset 0 0 0 1px rgba(18,24,63,.2),0 0 0 5.5px rgba(18,24,63,.15)}
+#tools .knobs{width:46px;color:var(--dim)}#nav #tools .tool:active,#nav #tools .wide:active,#nav #tools .ink:active,#nav .seg button:active{background:none}.tool:not(.on):active i,.wide:not(.on):active i{background:var(--press)}
+.seg{align-self:center;display:flex;padding:3px;border-radius:11px;background:#E6E4DD}.seg button{flex:1;height:38px;padding:0 15px;border-radius:9px;color:var(--dim);font-weight:600}#nav .seg .on,.seg .on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(18,24,63,.2)}#nav .seg .on:active{background:#fff}
+#tools .word{align-self:center;height:44px;padding:0 15px}#tools .say{align-self:center;display:block;color:var(--dim);font-size:16px;padding:0 8px}
+#tools hr{flex:none;align-self:center;width:1px;height:28px;border:0;margin:0 8px;background:var(--line)}#tools s{flex:none;width:12px}
+#bPages.on svg{border-radius:4px;background:var(--tint);box-shadow:0 0 0 10px var(--tint)}
 
 /* 아래: 쪽 · 다음 쪽 · 대본 · 칠판 */
 #foot{bottom:0;height:var(--foot,90px);padding:0 14px var(--sab) 6px;gap:14px;align-items:stretch;border-top:1px solid var(--line)}
@@ -72,8 +65,10 @@
 /* ───── 작은 창 ───── */
 .sheet{position:fixed;z-index:12;background:var(--bg);color:var(--ink);border-radius:14px;box-shadow:0 0 0 1px rgba(18,24,63,.1),0 14px 36px rgba(18,24,63,.2);padding:18px}
 .sheet h3{font-size:18px;font-weight:700;letter-spacing:-.02em;margin-bottom:8px}.sheet p{color:var(--dim)}
-#pop{width:min(390px,94vw)}
-.tabs{display:flex;margin-bottom:14px;border-bottom:1px solid var(--line)}.tabs button{flex:1;height:44px;color:var(--dim)}.tabs .on{font-weight:700;color:var(--ink)}.tabs .hue::after{bottom:-1px}
+#pop{width:min(376px,94vw);padding:0}#pop .in{max-height:var(--high);overflow-y:auto;padding:14px 18px 16px;-webkit-overflow-scrolling:touch;scrollbar-width:none}#pop h3{text-align:center;font-size:17px;margin-bottom:10px}
+#pop::before{content:"";position:absolute;left:calc(var(--at) - 9px);top:-7px;width:18px;height:18px;border-radius:4px 0 0;background:var(--bg);box-shadow:-1px -1px 0 rgba(18,24,63,.1);transform:rotate(45deg)}
+#pop .seg{margin:2px 0 8px}.kinds{display:flex;gap:6px;margin:0 0 8px}.kinds button{flex:1;display:grid;justify-items:center;gap:3px;padding:2px 0 6px;font-size:14px;font-weight:600;color:var(--dim)}.kinds i{width:58px;height:50px;display:grid;place-items:center;border-radius:13px;color:var(--ink)}.kinds .on{color:var(--ink)}
+.hoop{display:grid!important;place-items:center;overflow:hidden;height:130px!important}.hoop .rim{border-color:var(--blue);background:rgba(255,255,255,.16)}.hoop.lit .rim{background:none}
 .try{display:block;width:100%;height:78px;border-radius:9px;background:#0B0E17;margin-bottom:10px}.try.lit{background:#fff;box-shadow:0 0 0 1px var(--line)}
 .row{display:flex;align-items:center;gap:10px;min-height:48px}.sheet .row label{width:90px;flex:none}
 input[type=range]{-webkit-appearance:none;appearance:none;flex:1;min-width:0;height:44px;background:none;cursor:pointer}
@@ -159,7 +154,11 @@ input[role=switch]{-webkit-appearance:none;appearance:none;flex:none;width:50px;
 @media(max-width:1100px){.hold #next{display:none}}
 /* 대본 칸을 키웠을 때: 단추는 양옆에 세로로 쌓고 가운데를 대본이 넓게 쓴다 */
 @media(min-width:1011px){.tall:not(.idle) #foot{display:grid;grid-template:"turn note wall" auto "next note wall" minmax(0,1fr)/auto minmax(0,1fr) auto;gap:0 20px;padding-top:10px}.tall .turn{grid-area:turn;justify-content:space-between}.tall #next{grid-area:next;align-self:start;justify-self:center;width:156px;height:auto;margin:8px 0 0 6px}.tall #note{grid-area:note}.tall #wall{grid-area:wall;flex-direction:column;justify-content:flex-start;align-items:stretch}.tall #st{align-self:center;order:-1}.tall #who{white-space:normal;max-width:150px;text-align:center}}
+/* 좁아질 때: 설정 단추를 빼고(한 번 더 누르면 열린다) 사이를 조금씩 좁힌다 */
+@media(max-width:1130px){#tools .knobs{display:none}}
+@media(min-width:1011px) and (max-width:1060px),(max-width:800px){#tools hr{margin:0 5px}.tool{width:46px}.tool i{width:44px;height:44px}.wide{width:42px}.wide i{width:40px;height:40px}.ink{width:37px}.ink i{width:25px;height:25px}#tools s{width:9px}}
 @media(max-width:1010px){
+  #tools hr{margin:0 5px}
   #nav{height:calc(112px + var(--sat));flex-wrap:wrap;align-content:flex-start;padding-right:2px}#nav>button{height:48px}#tools{order:9;flex:1 0 100%;height:63px}#pages{top:calc(112px + var(--sat))}#more,#check{top:calc(56px + var(--sat))}#bPages.hue::after{bottom:2px}
   .pad:not(.idle) #foot{display:grid;grid-template:"turn wall wall" auto "next next note" minmax(0,1fr)/auto auto minmax(0,1fr);gap:0 14px;padding-top:4px;padding-bottom:calc(var(--sab) + 10px)}.turn{grid-area:turn}#wall{grid-area:wall;justify-self:end}#next{grid-area:next;align-self:start;margin:6px 0 0 12px;height:min(100% - 8px,140px)}#note{grid-area:note;margin:2px 0 0}.pages #note{grid-column:1/-1;padding-left:16px}
 }
