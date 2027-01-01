@@ -23,7 +23,7 @@ function quill(store, path, ok, fail) {
 }
 
 /* ═════════ 칠판 ═════════
-   on: code(번호) open(수업 정보)→장면 수 scene(번호, 가림) dot([x,y] 또는 null) pen(써도 됨) ink.add/ink.remove live(획들) close() up(연결됨)
+   on: code(번호) open(수업 정보, 방 이름)→장면 수 scene(번호, 가림) dot([x,y] 또는 null) pen(써도 됨) ink.add/ink.remove live(획들) close() up(연결됨)
    memo: 새로 고침해도 이어지게 { room, code }를 적어 두는 곳 */
 export async function openBoard(store, on, memo, report = () => ({})) {
   const me = await store.board(), fail = e => console.warn('[칠판 필기]', e), pen = quill(store, () => `rooms/${room}/live/${me}`, () => up && room, fail);
@@ -53,7 +53,7 @@ export async function openBoard(store, on, memo, report = () => ({})) {
     hear(`rooms/${r}/meta`, async m => {
       if (!m) return bye();
       if (entered) return; entered = true; late.length = 0; net.drops = 0; skip = true;
-      const count = await on.open(m);
+      const count = await on.open(m, r);
       if (my !== run) return;
       hear(`rooms/${r}/scene`, v => { if (v) on.scene(v.n, !!v.off); }, bye);
       hear(`rooms/${r}/dot`, v => on.dot(v ? nums(v) : null), bye);
@@ -104,7 +104,7 @@ function strokes(v) {                                        // live 아래에 �
 }
 
 /* ═════════ 아이패드 ═════════
-   s: { lesson, key 반 이름표, name 반 이름, dev 이 기기, room 이어서 할 때, pair, ink 저장된 획들, n 시작 장면 }
+   s: { lesson, key 반 이름표, name 반 이름, dev 이 기기, room 이어서 할 때, pair, ink 저장된 획들, n 시작 장면, deck 넣은 자료의 이름표 }
    book: 내 글씨 전부(ink.js의 Book). 서버와 다르면 언제나 이쪽이 맞다.
    on: scene(내 장면) show({n 칠판 장면, hold 먼저 보기, off 가림}) live(칠판에서 쓰는 중인 획들) board(상태 또는 null) up(연결됨) fail(오류) gone(다른 기기가 가져감)
    글씨는 수업(rooms)과 반별 공책(saved)에 한꺼번에 적는다. 둘 다 되거나 둘 다 안 된다. */
@@ -135,7 +135,7 @@ export async function openPad(store, me, s, book, memo, on) {
   } else {
     room = 'r' + rid(15); book.reset(); const ink = {};
     for (const x of s.ink || []) { book.add(x); (ink[x.s] = ink[x.s] || {})[x.i] = pack(x); }
-    await store.update('/', { ['rooms/' + room]: { meta: { owner: me.uid, lesson, cls: name, t: store.now() }, scene: scene(), ink },
+    await store.update('/', { ['rooms/' + room]: { meta: { owner: me.uid, lesson, cls: name, t: store.now(), ...(s.deck ? { deck: s.deck } : {}) }, scene: scene(), ink },
       [`${mine}/open`]: { room, lesson, key, name, dev, t: store.now() } });
   }
   note(); on.scene(view); tell();

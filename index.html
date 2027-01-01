@@ -3,15 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>수업</title>
+<title>이음판</title>
 <meta name="theme-color" content="#F5F5F6" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#1C1C1E" media="(prefers-color-scheme: dark)">
 <meta name="robots" content="noindex">
+<meta name="description" content="아이패드와 전자칠판을 이어 쓰는 수업 도구. 같은 화면을 함께 띄우고, 움직이고, 그 위에 씁니다.">
+<meta property="og:type" content="website"><meta property="og:title" content="이음판"><meta property="og:description" content="아이패드와 전자칠판을 이어 쓰는 수업 도구. 같은 화면을 함께 띄우고, 움직이고, 그 위에 씁니다.">
+<meta property="og:url" content="https://meangyulim.github.io/lesson/"><meta property="og:image" content="https://meangyulim.github.io/lesson/app/art/share.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="수업">
-<link rel="apple-touch-icon" href="app/icon.png">
-<link rel="icon" href="app/icon.png">
+<meta name="apple-mobile-web-app-title" content="이음판">
+<link rel="apple-touch-icon" href="app/logo.png">
+<link rel="icon" href="app/tab.png">
 <link rel="stylesheet" href="app/look.css">
 </head>
 <body>
@@ -40,6 +43,12 @@
 <button id="bBig" hidden></button>
 <div id="cover"></div>
 <div id="lost" hidden><i></i>연결이 끊겼습니다. 다시 붙는 중입니다.</div>
+
+<!-- 처음 화면과 칠판 대기 화면의 그림 -->
+<div id="front" aria-hidden="true">
+  <div class="two"><img decoding="sync" src="app/art/hello.webp" alt=""><svg viewBox="0 0 1024 1024"><mask id="m2"><path pathLength="1" d="M884 366Q800 318 700 288T500 234T300 232T174 370Q186 440 262 460"/><path data-tip pathLength="1" d="M884 366Q800 318 700 288T500 234T300 232T174 370Q186 440 262 460"/><path class="sm" pathLength="1" d="M456 728Q400 712 350 701T250 685T160 708T152 764Q166 782 192 786"/><path data-tip class="sm" pathLength="1" d="M456 728Q400 712 350 701T250 685T160 708T152 764Q166 782 192 786"/></mask><image href="app/art/hello-line.webp" width="1024" height="1024" mask="url(#m2)"/></svg><i class="ring a"></i><i class="ring b"></i><i class="lid a"></i><i class="lid b"></i><i class="lid c"></i><i class="lid d"></i></div>
+  <div class="sea"><div class="one"><img decoding="sync" src="app/art/wait.webp" alt=""><svg viewBox="0 0 822 645"><mask id="m1"><path pathLength="1" d="M740 224Q660 160 590 136T370 100T170 112T78 232Q90 282 154 302"/><path data-tip pathLength="1" d="M740 224Q660 160 590 136T370 100T170 112T78 232Q90 282 154 302"/></mask><image href="app/art/wait-line.webp" width="822" height="645" mask="url(#m1)"/></svg><i class="ring c"></i><i class="lid e"></i><i class="lid f"></i></div></div>
+</div>
 
 <!-- 처음 화면, 번호, 로그인 -->
 <main id="card"><p id="boot">여는 중입니다.</p></main>

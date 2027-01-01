@@ -95,12 +95,12 @@ export class Ink {
   }
   tools(l, scene) {                                          // 내 화면에만 보이는 것: 올가미, 고른 자리, 지우개 자국
     const u = 1 / (this.zoom || 1);
-    if (this.rubber) { l.strokeStyle = 'rgba(255,255,255,.75)'; l.lineWidth = 2 * u; l.beginPath(); l.arc(...this.rubber, 0, 7); l.stroke(); }
-    if (this.loop && this.loop.length > 1) { l.strokeStyle = '#8FB0FF'; l.lineWidth = 3 * u; l.setLineDash([10 * u, 8 * u]); l.beginPath(); this.loop.forEach(([x, y], i) => i ? l.lineTo(x, y) : l.moveTo(x, y)); l.stroke(); l.setLineDash([]); }
+    if (this.rubber) for (const [c, w] of [['rgba(0,0,0,.45)', 4], ['rgba(255,255,255,.9)', 2]]) { l.strokeStyle = c; l.lineWidth = w * u; l.beginPath(); l.arc(...this.rubber, 0, 7); l.stroke(); }
+    if (this.loop && this.loop.length > 1) { l.strokeStyle = '#5B8CFF'; l.lineWidth = 3 * u; l.setLineDash([10 * u, 8 * u]); l.beginPath(); this.loop.forEach(([x, y], i) => i ? l.lineTo(x, y) : l.moveTo(x, y)); l.stroke(); l.setLineDash([]); }
     const s = this.sel; if (!s || s.scene !== scene) return;
     if (s.m) traceAll(l, s.list.map(x => moved(x, s.m)));
-    const [a, b, c, d] = this.frame(); l.strokeStyle = '#8FB0FF'; l.lineWidth = 2.5 * u; l.setLineDash([9 * u, 7 * u]); l.strokeRect(a, b, c - a, d - b); l.setLineDash([]);
-    l.fillStyle = '#8FB0FF'; l.beginPath(); l.arc(c, d, 13 * u, 0, 7); l.fill();
+    const [a, b, c, d] = this.frame(); l.strokeStyle = '#5B8CFF'; l.lineWidth = 2.5 * u; l.setLineDash([9 * u, 7 * u]); l.strokeRect(a, b, c - a, d - b); l.setLineDash([]);
+    l.fillStyle = '#5B8CFF'; l.beginPath(); l.arc(c, d, 13 * u, 0, 7); l.fill();
   }
   frame() { const { box: [a, b, c, d], m } = this.sel; if (!m) return [a, b, c, d]; const X = x => m.ox + (x - m.ox) * m.k + m.dx, Y = y => m.oy + (y - m.oy) * m.k + m.dy; return [X(a), Y(b), X(c), Y(d)]; }
 

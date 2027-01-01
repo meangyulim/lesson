@@ -30,7 +30,7 @@ export class Desk {
       const li = document.createElement('li'), e = this.th.make(); li.innerHTML = `<button data-n="${i}" aria-label="${i + 1}쪽 ${esc(t)}"><b>${i + 1}</b><span class="hole"></span></button>`;
       li.querySelector('.hole').append(e); box.append(li); return { li, e, old: true, seen: false };
     });
-    this.eye = new IntersectionObserver(l => { for (const x of l) this.items.find(i => i.li === x.target).seen = x.isIntersecting; this.fill(); }, { root: box, rootMargin: '240px 0px' });
+    this.eye = new IntersectionObserver(l => { for (const x of l) { const i = this.items.find(i => i.li === x.target); i.seen = x.isIntersecting; if (!i.seen && !i.old && this.names.length > 24) { this.th.drop(i.e); i.old = true; } } this.fill(); }, { root: box, rootMargin: '240px 0px' });
     this.items.forEach(x => this.eye.observe(x.li)); this.mark(true);
   }
   fill() { this.items.forEach((x, i) => { if (x.seen && x.old) { x.old = false; this.th.paint(x.e, i, this.book.at(i)); } }); }

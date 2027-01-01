@@ -7,9 +7,12 @@ const FIRST = () => ({
   kind: 'pen', finger: true, zoom: true,
   pen: { type: 1, c: 0, cs: ['#FFFFFF', '#FFD84D', '#5BC8FF', '#FF7AA8', '#6FE39A', '#FF9447'].map(toInt), w: 1, ws: [3.5, 6, 10], feel: 65, smooth: 25, tip: 45, dash: false, snap: true },
   mark: { c: 0, cs: ['#FFE24D', '#7CF08A', '#66D9FF', '#FF8AC4', '#FFB14D', '#C79BFF'].map(toInt), w: 1, ws: [24, 38, 60], straight: false },
-  rub: { w: 1, ws: [24, 52, 110], part: true, only: false, back: false }, dot: { m: 0, c: 0 }
+  rub: { w: 1, ws: [24, 52, 110], part: true, only: false, back: false }, dot: { m: 0, c: 0 },
+  light: false, rest: { pen: { c: 0, cs: ['#1C1C1E', '#E5322D', '#2F7BFF', '#1FA35B', '#FF9447', '#8A4DFF'].map(toInt) }, mark: { c: 0, cs: ['#FFD60A', '#5BE584', '#4CC9FF', '#FF7AB8', '#FF9F2E', '#B98CFF'].map(toInt) } }
 });
-export const kit = () => { const f = FIRST(); try { const v = JSON.parse(localStorage.getItem(KEY)) || {}; for (const k of ['pen', 'mark', 'rub', 'dot']) Object.assign(f[k], v[k]); f.finger = v.finger ?? true; f.zoom = v.zoom ?? true; } catch { /* 처음 */ } return f; };
+// 흰 바탕의 자료에서는 흰 펜이 보이지 않는다. 바탕이 바뀌면 색 여섯 개를 통째로 바꿔 끼운다.
+export const ground = (t, light) => { if (t.light === light) return; const out = {}; for (const k of ['pen', 'mark']) { out[k] = { c: t[k].c, cs: t[k].cs }; Object.assign(t[k], t.rest[k]); } t.rest = out; t.light = light; };
+export const kit = () => { const f = FIRST(); try { const v = JSON.parse(localStorage.getItem(KEY)) || {}; for (const k of ['pen', 'mark', 'rub', 'dot']) Object.assign(f[k], v[k]); if (v.rest) { f.rest = v.rest; f.light = !!v.light; } f.finger = v.finger ?? true; f.zoom = v.zoom ?? true; } catch { /* 처음 */ } return f; };
 export const keep = t => localStorage.setItem(KEY, JSON.stringify(t));
 const SWATCH = ['#FFFFFF', '#D1D1D6', '#8E8E93', '#48484A', '#1C1C1E', '#000000', '#FF3B30', '#FF7AA8', '#FF9447', '#FFD84D', '#C6E84A', '#6FE39A', '#1FA35B', '#38D0C6', '#5BC8FF', '#2F7BFF', '#6A5BFF', '#C58BFF'];
 const LIMIT = { pen: [1, 40, .5], mark: [8, 120, 2], rub: [8, 240, 4] };
@@ -53,7 +56,7 @@ export function toolbar(box, pop, ink, tool) {
     pop.innerHTML = h; pop.hidden = false; if (at) { const r = at.getBoundingClientRect(), w = pop.offsetWidth; pop.style.left = clamp(r.left + r.width / 2 - w / 2, 10, innerWidth - w - 10) + 'px'; pop.style.top = box.getBoundingClientRect().bottom + 6 + 'px'; }
     show();
   }
-  const show = () => { const c = pop.querySelector('.try'); if (c) sample(c, tool, tool.kind); };
+  const show = () => { const c = pop.querySelector('.try'); if (c) { c.classList.toggle('lit', tool.light); sample(c, tool, tool.kind); } };
   const shut = () => { pop.hidden = true; view = ''; };
   const slide = (key, v) => { const t = o(); if (key === 'ws') t.ws[t.w] = v; else t[key] = v; const e = pop.querySelector(`[data-k=${key}]`); if (e) { e.value = v; e.closest('.row').querySelector('output').textContent = px(+v) + (key === 'ws' ? ' px' : '%'); } show(); set(); };
   const paint = hex => { const t = o(); t.cs[t.c] = toInt(hex); set(); };
@@ -78,8 +81,8 @@ export function toolbar(box, pop, ink, tool) {
 
 // 칠판 귀퉁이의 작은 도구. 만질 때만 또렷해진다.
 export function palette(box, ink, tool, full) {
-  box.innerHTML = tool.pen.cs.slice(0, 4).map((c, i) => `<button class="ink" data-c="${i}" aria-label="색 ${i + 1}"><i style="background:${toHex(c)}"></i></button>`).join('') + `<button data-t="rub" aria-label="지우개">${icon('rub', 26)}</button><button data-u="1" aria-label="되돌리기">${icon('undo', 26)}</button>`;
-  const draw = () => { box.querySelectorAll('[data-c]').forEach(b => b.classList.toggle('on', tool.kind === 'pen' && +b.dataset.c === tool.pen.c)); box.querySelector('[data-t]').classList.toggle('on', tool.kind === 'rub'); box.querySelector('[data-u]').disabled = !ink.can()[0]; };
+  box.innerHTML = [0, 1, 2, 3].map(i => `<button class="ink" data-c="${i}" aria-label="색 ${i + 1}"><i></i></button>`).join('') + `<button data-t="rub" aria-label="지우개">${icon('rub', 26)}</button><button data-u="1" aria-label="되돌리기">${icon('undo', 26)}</button>`;
+  const draw = () => { box.querySelectorAll('[data-c]').forEach(b => { b.classList.toggle('on', tool.kind === 'pen' && +b.dataset.c === tool.pen.c); b.firstChild.style.background = toHex(tool.pen.cs[b.dataset.c]); }); box.querySelector('[data-t]').classList.toggle('on', tool.kind === 'rub'); box.querySelector('[data-u]').disabled = !ink.can()[0]; };
   box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; b.blur(); if (b.dataset.u) ink.undo(); else if (b.dataset.t) tool.kind = 'rub'; else { tool.kind = 'pen'; tool.pen.c = +b.dataset.c; } draw(); });
   let t = 0; const wake = () => { document.body.classList.add('near'); clearTimeout(t); t = setTimeout(() => document.body.classList.remove('near'), 5000); }; addEventListener('pointermove', wake); addEventListener('pointerdown', wake);
   draw(); return draw;
