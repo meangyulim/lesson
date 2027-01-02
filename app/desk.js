@@ -61,6 +61,7 @@ export class Desk {
     const x = this.items[this.n], box = $('#pages ol'); if (!go || !x || !box.clientHeight) return;
     const a = x.li.offsetTop, h = x.li.offsetHeight; if (a < box.scrollTop + 4 || a + h * 2 > box.scrollTop + box.clientHeight) box.scrollTo({ top: a - h * .6, behavior: 'smooth' });
   }
+  near() { if (this.small) this.th.fit(this.small); }
   sized() { if (!this.lesson) return; this.fade(); this.th.fit(this.small); this.items.forEach(x => this.th.fit(x.e)); }
   script(focus = 0) {
     const box = $('#script'), { parts } = this.lesson, wait = new Map(), put = []; let g = null; box.hidden = false;

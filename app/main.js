@@ -97,21 +97,28 @@ async function startPad() {
   const logout = async () => { try { for (const id of (await stock.here.all()).keys()) await stock.here.drop(id); } catch { /* 저장이 막힌 브라우저 */ } drive.forget(); book.reset(); book.write(); mine.set(null); await store.logout().catch(() => {}); location.reload(); };
   const dev = localStorage.getItem('lesson:dev') || 'd' + Math.random().toString(36).slice(2, 10); localStorage.setItem('lesson:dev', dev);
   const opt = { wall: true, pages: false, side: 'left', ...set.get() }, tool = kit();
-  let pad = null, now = null, state = null, since = 0, up = false, sees = { n: 0, hold: false, off: false }, leave = () => {}, low = 0;      // low: 아래 칸의 가장 작은 높이
+  let pad = null, now = null, state = null, since = 0, up = false, sees = { n: 0, hold: false, off: false }, leave = () => {};
   $('#pv').innerHTML = icon('left', 30); $('#nx').innerHTML = icon('right', 30); $('#cut').innerHTML = icon('skip', 25); $('#bMore').innerHTML = icon('more', 26); $('#bPages').innerHTML = icon('pages', 25); $('#pages [data-a=x]').innerHTML = icon('x', 18); fullscreen($('#bFull'));
 
-  /* 화면 나누기: 위에 쓰는 것, 옆에 전체 쪽, 가운데 장면, 아래에 쪽·대본·칠판 */
+  /* 화면 나누기: 위에 쓰는 것, 옆에 전체 쪽, 가운데 장면, 아래에 쪽·대본·칠판.
+     아래 칸의 높이는 세 가지다. slim: 대본을 가리고 넘기기와 칠판 단추만 한 줄 · low: 장면 밑에 남는 만큼 · 그 위로 high까지: 끌어서 키운 만큼 */
+  const size = { slim: 54, low: 90, high: 90, edge: 0, side: 0, top: 0 }, goal = () => opt.shut ? size.slim : Math.max(size.low, Math.min(size.high, opt.foot || 0)); let walk = 0;
+  const foot = (h, shut, quick) => {
+    const { slim, low, edge, side, top } = size; body.style.setProperty('--foot', h + 'px'); body.classList.toggle('shut', shut && slim < low); body.classList.toggle('roomy', !shut && h - edge > 130); body.classList.toggle('tall', !shut && h - edge > 310);
+    player.pad = { top, bottom: pad ? h : 0, left: opt.side === 'left' ? side : 0, right: opt.side === 'right' ? side : 0 }; player.fit(quick); if (quick) desk.near();
+  };
   const bars = () => {
+    cancelAnimationFrame(walk);
     body.classList.toggle('idle', !pad); body.classList.toggle('pages', !!pad && opt.pages); body.classList.toggle('flip', opt.side === 'right'); $('#pages').hidden = !pad || !opt.pages;
-    const side = $('#pages').offsetWidth, top = $('#nav').offsetHeight, two = innerWidth <= 1010, least = innerHeight <= 480 ? 60 : two ? 148 : 86, edge = parseFloat(getComputedStyle($('#foot')).paddingBottom) || 0, room = innerHeight - top - (innerWidth - side) * 9 / 16, own = Math.min(300, Math.max(least, room - edge)), h = Math.round(edge + (desk.has && innerHeight > 480 ? Math.max(own, Math.min(innerHeight * .6 - edge, (opt.foot || 0) - edge)) : own)); low = own + edge;
-    body.style.setProperty('--foot', h + 'px'); body.classList.toggle('told', desk.has); body.classList.toggle('roomy', h - edge > 130); body.classList.toggle('tall', h - edge > 310); player.pad = { top, bottom: pad ? h : 0, left: opt.side === 'left' ? side : 0, right: opt.side === 'right' ? side : 0 }; player.fit(); $('#bPages').classList.toggle('on', opt.pages);
+    const side = $('#pages').offsetWidth, top = $('#nav').offsetHeight, two = innerWidth <= 1010, flat = innerHeight <= 480, least = flat ? 60 : two ? 160 : 86, edge = parseFloat(getComputedStyle($('#foot')).paddingBottom) || 0, room = innerHeight - top - (innerWidth - side) * 9 / 16, low = Math.round(edge + Math.min(300, Math.max(least, room - edge)));
+    Object.assign(size, { low, slim: flat ? low : edge + (innerWidth <= 640 && state ? 108 : 54), high: desk.has && !flat ? Math.max(low, Math.round(innerHeight * .6)) : low, edge, side, top }); body.classList.toggle('told', desk.has); foot(goal(), !!opt.shut); $('#grip').setAttribute('aria-label', opt.shut ? '대본 꺼내기' : '대본 가리기'); $('#grip').setAttribute('aria-expanded', !opt.shut); $('#bPages').classList.toggle('on', opt.pages);
     $('#pages [data-a=side]').textContent = opt.side === 'left' ? '오른쪽에 두기' : '왼쪽에 두기'; desk.sized(); picked(ink.sel);
   };
   // 아이패드와 칠판을 잇는 노란 선. 붙으면 그어지고, 끊기면 끊어진다
   const status = () => {
     const live = !!(state && state.live), all = player.lesson ? player.lesson.cargo.length : 0, st = $('#st');
     st.className = !up ? 'cut' : live ? 'ok' : state ? 'cut' : ''; st.querySelector('span').textContent = !up ? '인터넷 끊김' : live ? '연결됨' : state ? '칠판 끊김' : '칠판 연결';
-    body.classList.toggle('solo', !state); body.classList.toggle('hold', sees.hold); $('#who').textContent = live && sent >= 0 && sent < all ? `칠판에 자료를 보내는 중 ${sent} / ${all}` : sees.off ? '칠판을 가려 두었습니다' : sees.hold ? `칠판은 ${sees.n + 1}쪽에 있습니다` : '';
+    const alone = body.classList.contains('solo'); body.classList.toggle('solo', !state); if (alone === !!state && innerWidth <= 640) bars(); body.classList.toggle('hold', sees.hold); $('#who').textContent = live && sent >= 0 && sent < all ? `칠판에 자료를 보내는 중 ${sent} / ${all}` : sees.off ? '칠판을 가려 두었습니다' : sees.hold ? `칠판은 ${sees.n + 1}쪽에 있습니다` : '';
     $('#bPeek').textContent = sees.hold ? '그만 보기' : '먼저 보기'; $('#bSend').hidden = !sees.hold; $('#bOff').textContent = sees.off ? '다시 보이기' : '가리기'; $('#bOff').classList.toggle('on', sees.off);
     link.state({ live, ms: state && state.ms, wall: opt.wall });
   };
@@ -146,12 +153,18 @@ async function startPad() {
     fail(e) { console.warn('[연결]', e); $('#who').textContent = why(e); },
     gone() { leave({ word: '다른 기기에서 수업을 열었습니다' }); }
   };
-  // 아래 칸의 손잡이: 끌면 대본이 넓어지고, 누르면 넓혔다 되돌렸다 한다
-  const grip = $('#grip'); let pull = null, pulled = false; const reach = e => Math.round(Math.min(innerHeight * .6, Math.max(low, pull.h + pull.y - e.clientY))), resize = h => { opt.foot = h; set.set(opt); ink.flush(); bars(); };
-  grip.onpointerdown = e => { if (palm || pull) return; pulled = false; pull = { y: e.clientY, h: $('#foot').offsetHeight }; grip.setPointerCapture(e.pointerId); };
-  grip.onpointermove = e => { if (!pull) return; if (Math.abs(e.clientY - pull.y) > 5) pulled = true; if (pulled) body.style.setProperty('--foot', reach(e) + 'px'); };
-  grip.onpointerup = e => { if (!pull) return; const h = reach(e); pull = null; if (pulled) resize(h > low + 8 ? h : 0); }; grip.onpointercancel = () => { pull = null; bars(); };
-  grip.onclick = () => { if (!pulled) resize(opt.foot > low + 8 ? 0 : Math.round(innerHeight * .42)); pulled = false; };      // 누르는 일은 click에서 한다. 먼저 키우면 손가락 밑의 대본이 눌린다
+  // 아래 칸의 손잡이: 끌면 대본이 손가락을 따라 커지고 작아지고, 끝까지 내리면 가려진다. 누르면 가렸다 꺼냈다 한다
+  const grip = $('#grip'); let pull = null, pulled = false; const reach = e => Math.round(Math.min(size.high, Math.max(size.slim, pull.h + pull.y - e.clientY)));
+  const tuck = h => { const { slim, low } = size, gap = low - slim, near = Math.min(24, gap * .4); return h < (pull.shut ? slim + near : pull.h > low + 8 ? slim + gap / 2 : low - near); };      // 여기서 손을 떼면 가려지는지. 조금만 내리거나 올려도 되고, 키운 것을 줄일 때는 지나쳐도 가려지지 않는다
+  const settle = () => {                                     // 지금 높이에서 정해진 높이까지 미끄러진다
+    set.set(opt); ink.flush(); cancelAnimationFrame(walk); const from = $('#foot').offsetHeight, to = goal(), t0 = performance.now();
+    const step = t => { const k = Math.min(1, Math.max(0, t - t0) / 190); if (k === 1 || from === to) return bars(); foot(from + (to - from) * (1 - (1 - k) ** 3), !!opt.shut, true); walk = requestAnimationFrame(step); }; walk = requestAnimationFrame(step);
+  };
+  const loose = () => { pull = null; body.classList.remove('pull'); };
+  grip.onpointerdown = e => { if (palm || pull) return; pulled = false; cancelAnimationFrame(walk); pull = { id: e.pointerId, y: e.clientY, h: $('#foot').offsetHeight, shut: !!opt.shut }; grip.setPointerCapture(e.pointerId); };
+  grip.onpointermove = e => { if (!pull || e.pointerId !== pull.id) return; if (!pulled && Math.abs(e.clientY - pull.y) > 5) { pulled = true; ink.flush(); body.classList.add('pull'); } if (pulled) { const h = reach(e); foot(h, tuck(h), true); } };
+  grip.onpointerup = e => { if (!pull || e.pointerId !== pull.id) return; const h = reach(e), shut = tuck(h); loose(); if (!pulled) return; opt.shut = shut; if (!shut) opt.foot = h > size.low + 8 ? h : 0; settle(); }; grip.onpointercancel = () => { if (pull) { loose(); bars(); } };
+  grip.onclick = () => { if (!pulled) { opt.shut = !opt.shut; settle(); } pulled = false; };      // 누르는 일은 click에서 한다. 먼저 키우면 손가락 밑의 대본이 눌린다
   const quiet = { scene() {}, undo() {}, show() {}, board() {}, live() {}, up() {}, fail() {}, gone() {} };
 
   /* 단추 */
