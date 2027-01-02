@@ -161,9 +161,10 @@ async function startPad() {
     const step = t => { const k = Math.min(1, Math.max(0, t - t0) / 190); if (k === 1 || from === to) return bars(); foot(from + (to - from) * (1 - (1 - k) ** 3), !!opt.shut, true); walk = requestAnimationFrame(step); }; walk = requestAnimationFrame(step);
   };
   const loose = () => { pull = null; body.classList.remove('pull'); };
-  grip.onpointerdown = e => { if (palm || pull) return; pulled = false; cancelAnimationFrame(walk); pull = { id: e.pointerId, y: e.clientY, h: $('#foot').offsetHeight, shut: !!opt.shut }; grip.setPointerCapture(e.pointerId); };
-  grip.onpointermove = e => { if (!pull || e.pointerId !== pull.id) return; if (!pulled && Math.abs(e.clientY - pull.y) > 5) { pulled = true; ink.flush(); body.classList.add('pull'); } if (pulled) { const h = reach(e); foot(h, tuck(h), true); } };
-  grip.onpointerup = e => { if (!pull || e.pointerId !== pull.id) return; const h = reach(e), shut = tuck(h); loose(); if (!pulled) return; opt.shut = shut; if (!shut) opt.foot = h > size.low + 8 ? h : 0; settle(); }; grip.onpointercancel = () => { if (pull) { loose(); bars(); } };
+  grip.onpointerdown = e => { if (palm || pull) return; pulled = false; cancelAnimationFrame(walk); pull = { id: e.pointerId, y: e.clientY, h: $('#foot').offsetHeight, shut: !!opt.shut }; pull.to = pull.h; grip.setPointerCapture(e.pointerId); };
+  grip.onpointermove = e => { if (!pull || e.pointerId !== pull.id) return; if (!pulled && Math.abs(e.clientY - pull.y) > 5) { pulled = true; ink.flush(); body.classList.add('pull'); } if (pulled) { pull.to = reach(e); opt.shut = tuck(pull.to); foot(pull.to, opt.shut, true); } };
+  // 손을 뗐을 때. 기기가 손가락을 가로채도(cancel, lost) 보이던 그대로 굳힌다. 되돌리면 가린 대본이 저절로 올라온다
+  grip.onpointerup = grip.onpointercancel = grip.onlostpointercapture = e => { if (!pull || e.pointerId !== pull.id) return; const up = e.type === 'pointerup', h = up ? reach(e) : pull.to, shut = tuck(h); loose(); if (!pulled) return void (up || bars()); opt.shut = shut; if (!shut) opt.foot = h > size.low + 8 ? h : 0; settle(); };
   grip.onclick = () => { if (!pulled) { opt.shut = !opt.shut; settle(); } pulled = false; };      // 누르는 일은 click에서 한다. 먼저 키우면 손가락 밑의 대본이 눌린다
   const quiet = { scene() {}, undo() {}, show() {}, board() {}, live() {}, up() {}, fail() {}, gone() {} };
 
@@ -191,10 +192,12 @@ async function startPad() {
   more.addEventListener('change', e => { tool[e.target.dataset.f] = e.target.checked; keep(tool); });
   more.addEventListener('click', e => { const a = e.target.dataset.a; if (!a) return; more.hidden = true; if (a === 'redo') { const f = pad && live.of(pad.scene); if (f) { pad.redo(f.i); live.redo(f.i); } } else if (a === 'see') { const s = pad && desk.said[pad.scene], { i } = e.target.dataset; desk.see(i, s && s.id === i ? s.page : 0); } else a === 'check' ? toggle() : quit(); });
   addEventListener('pointerdown', e => { for (const [p, b] of [[more, '#bMore'], [link.box, '#st']]) if (!p.hidden && !p.contains(e.target) && !e.target.closest(b)) p.hidden = true; }, true);
+  // 마우스로 누른 단추에 초점이 남으면 스페이스와 엔터가 그 단추를 또 누른다(가린 대본이 그렇게 올라왔다). 키보드로 고른 단추는 그대로 둔다
+  addEventListener('click', e => { const b = pad && e.detail && e.target.closest('button'); if (b) b.blur(); });
   addEventListener('keydown', e => {
     if (!pad || !card.hidden || /^(INPUT|TEXTAREA)$/.test(e.target.tagName) || !$('#script').hidden || !$('#view').hidden || !link.box.hidden) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? ink.redo() : ink.undo(); }
-    else if (e.key === 'ArrowRight' || e.key === 'PageDown') move(1); else if (e.key === 'ArrowLeft' || e.key === 'PageUp') move(-1); else if ((e.key === 'Delete' || e.key === 'Backspace') && ink.sel) ink.selDrop();
+    else if (e.key === 'ArrowRight' || e.key === 'PageDown') move(1); else if (e.key === 'ArrowLeft' || e.key === 'PageUp') move(-1); else if ((e.key === ' ' || e.key === 'Enter') && !e.target.closest('button,[role=button]')) { e.preventDefault(); move(e.shiftKey ? -1 : 1); } else if ((e.key === 'Delete' || e.key === 'Backspace') && ink.sel) ink.selDrop();
   });
   // 다른 앱에 다녀오면 사파리가 연결을 끊어 놓을 수 있어 새로 붙인다
   let away = 0; document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { away = Date.now(); if (pad) ink.flush(); } else if (away && Date.now() - away > 4000) store.wake(); });
